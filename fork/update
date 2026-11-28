@@ -1,0 +1,65 @@
+#!/bin/sh
+# Keeps this fork on the newest Sidebery release.
+#   fork/update                  merge the newest upstream release, check that it builds, tag and
+#                                push; CI then publishes the package and browsers running the fork
+#                                update themselves
+#   fork/update --build VERSION  build dist/sidebery-VERSION.xpi from what is checked out (CI runs this)
+set -eu
+cd "$(dirname "$0")/.."
+repo=MattFor/sidebery-fold-api
+id='{3c078156-979c-498b-8990-85f7987dd929}'
+
+build() {
+    npm ci --no-audit --no-fund
+    npm run build
+    # its own version and update address, so the store never replaces the fork
+    tmp=$(mktemp)
+    jq --arg v "$1" --arg u "https://raw.githubusercontent.com/$repo/master/fork/updates.json" \
+        '.version = $v | .browser_specific_settings.gecko.update_url = $u' addon/manifest.json >"$tmp"
+    mv "$tmp" addon/manifest.json
+    mkdir -p dist
+    rm -f "dist/sidebery-$1.xpi"
+    (cd addon && zip -qr "../dist/sidebery-$1.xpi" . -x '*__tests__*')
+    echo "Built dist/sidebery-$1.xpi"
+}
+
+if [ "${1:-}" = --build ]; then
+    build "$2"
+    exit
+fi
+
+[ -z "$(git status --porcelain)" ] || {
+    echo "Uncommitted changes here: commit or stash them first." >&2
+    exit 1
+}
+git remote get-url upstream >/dev/null 2>&1 || git remote add upstream https://github.com/mbnuqw/sidebery.git
+git fetch -q upstream --tags
+latest=$(git tag --list --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
+if ! git merge-base --is-ancestor "$latest" HEAD; then
+    git merge --no-edit "$latest" || {
+        echo "Sidebery ${latest#v} does not merge cleanly: resolve it, commit, then run this again." >&2
+        exit 1
+    }
+fi
+if git describe --tags --exact-match --match 'fork-*' HEAD >/dev/null 2>&1; then
+    echo "Nothing new: Sidebery ${latest#v} is already built as $(git describe --tags --exact-match --match 'fork-*' HEAD)."
+    exit
+fi
+
+n=900
+while git rev-parse -q --verify "refs/tags/fork-${latest#v}.$n" >/dev/null; do
+    n=$((n + 1))
+done
+version=${latest#v}.$n
+npm run lint.types
+build "$version"
+
+link=https://github.com/$repo/releases/download/fork-$version/sidebery-$version.xpi
+jq -n --arg id "$id" --arg v "$version" --arg l "$link" \
+    '{addons: {($id): {updates: [{version: $v, update_link: $l}]}}}' >fork/updates.json
+git add fork/updates.json
+git commit -q -m "Build $version"
+git tag "fork-$version"
+git push -q origin master "fork-$version"
+echo "Pushed fork-$version. CI publishes the package in a few minutes; Waterfox installs it at its"
+echo "next update check (about:addons > gear > Check for Updates does it now)."

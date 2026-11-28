@@ -1,3 +1,6 @@
+> My fork of Sidebery, a Firefox extension for managing tabs and bookmarks in the sidebar, with a
+> fold door for other extensions: see [fork/README.md](fork/README.md). The rest is the original README.
+
 <div align="center">
 
 <img src="docs/assets/readme-logo.svg" height="96" alt="Sidebery">

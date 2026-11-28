@@ -1,0 +1,30 @@
+name: Fork build
+
+on:
+  push:
+    tags: ['fork-*']
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Build the package
+        run: fork/update --build "${GITHUB_REF_NAME#fork-}"
+
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#fork-}
+          gh release create "$GITHUB_REF_NAME" "dist/sidebery-$version.xpi" --title "$GITHUB_REF_NAME" \
+            --notes "Sidebery ${version%.*} with the fold door for other extensions."

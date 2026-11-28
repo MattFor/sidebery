@@ -1,0 +1,44 @@
+# The fold door
+
+This fork is Sidebery with one addition: another extension can ask which branches of a window are
+folded, and fold or expand one. Stock Sidebery has no way in for other extensions yet
+([#616](https://github.com/mbnuqw/sidebery/issues/616)). When it has one, this fork is retired.
+
+The addition is `src/services/folds.external.fg.ts` and its one call in `src/sidebar/sidebar.ts`.
+
+## Usage
+
+From another extension, with Sidebery's own id (`{3c078156-979c-498b-8990-85f7987dd929}`):
+
+```js
+// ids of the tabs that head a folded branch in that window
+await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-folds', windowId })
+
+// fold or expand; resolves true when the branch is now in that state
+await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-fold', tabId, folded: true })
+```
+
+Only a window whose Sidebery sidebar is open answers. A tab without children cannot be folded.
+
+### Installing
+
+Download the newest `sidebery-*.xpi` from the releases of this repo and open it in the browser. It
+has Sidebery's id, so it replaces the store version in place and keeps its settings and tree. It is
+not signed, so the browser must allow unsigned extensions (Waterfox, LibreWolf, Developer Edition).
+
+### Keeping it current
+
+The fork carries its own update address, so the store never replaces it and it never gets a store
+update by itself. When Sidebery has a new release:
+
+```sh
+fork/update
+```
+
+That merges the release, checks that it builds, tags and pushes. CI publishes the package, and every
+browser running the fork installs it at its next update check.
+
+### Going back to stock Sidebery
+
+Remove the extension and install Sidebery from the store, or wait for a store version higher than
+the fork's and install that file over it.
