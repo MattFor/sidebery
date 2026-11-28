@@ -6,7 +6,7 @@
 #   fork/update --build VERSION  build dist/sidebery-VERSION.xpi from what is checked out (CI runs this)
 set -eu
 cd "$(dirname "$0")/.."
-repo=MattFor/sidebery-fold-api
+repo=MattFor/sidebery
 id='{3c078156-979c-498b-8990-85f7987dd929}'
 
 build() {
@@ -53,7 +53,8 @@ if ! git merge-base --is-ancestor "$latest" HEAD; then
     }
 fi
 last=$(git describe --tags --abbrev=0 --match 'fork-*' 2>/dev/null || true)
-if [ -n "$last" ] && git diff --quiet "$last" HEAD -- . ':(exclude)fork' ':(exclude).github' ':(exclude)README.md'; then
+# this script decides what goes into the package (its update address), so a change to it counts
+if [ -n "$last" ] && git diff --quiet "$last" HEAD -- . ':(exclude)fork/README.md' ':(exclude)fork/updates.json' ':(exclude).github' ':(exclude)README.md'; then
     echo "Nothing new: Sidebery ${latest#v} is already built as $last."
     exit
 fi

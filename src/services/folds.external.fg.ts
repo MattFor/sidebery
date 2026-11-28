@@ -1,4 +1,4 @@
-// Fork addition (MattFor/sidebery-fold-api): another extension can ask which branches of this
+// Fork addition (MattFor/sidebery): another extension can ask which branches of this
 // window are folded and fold or expand one. Stock Sidebery has no door for other extensions yet
 // (issue #616); this file and its one call in sidebar.ts go away when it has.
 import * as Tabs from 'src/services/tabs.fg'
