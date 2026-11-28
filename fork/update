@@ -18,9 +18,14 @@ build() {
         '.version = $v | .browser_specific_settings.gecko.update_url = $u' addon/manifest.json >"$tmp"
     mv "$tmp" addon/manifest.json
     mkdir -p dist
-    rm -f "dist/sidebery-$1.xpi"
+    rm -f "dist/sidebery-$1.xpi" "dist/sidebery-${1%.*}-switch.xpi"
     (cd addon && zip -qr "../dist/sidebery-$1.xpi" . -x '*__tests__*')
-    echo "Built dist/sidebery-$1.xpi"
+    # The same build under the store's version number, for moving a browser from store Sidebery
+    # to the fork: stock Sidebery installs an update at once only when its version is not higher.
+    jq --arg v "${1%.*}" '.version = $v' addon/manifest.json >"$tmp"
+    mv "$tmp" addon/manifest.json
+    (cd addon && zip -qr "../dist/sidebery-${1%.*}-switch.xpi" . -x '*__tests__*')
+    echo "Built dist/sidebery-$1.xpi and dist/sidebery-${1%.*}-switch.xpi"
 }
 
 if [ "${1:-}" = --build ]; then

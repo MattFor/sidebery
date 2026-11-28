@@ -26,5 +26,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${GITHUB_REF_NAME#fork-}
-          gh release create "$GITHUB_REF_NAME" "dist/sidebery-$version.xpi" --title "$GITHUB_REF_NAME" \
-            --notes "Sidebery ${version%.*} with the fold door for other extensions."
+          gh release create "$GITHUB_REF_NAME" "dist/sidebery-$version.xpi" "dist/sidebery-${version%.*}-switch.xpi" \
+            --title "$GITHUB_REF_NAME" \
+            --notes "Sidebery ${version%.*} with the fold door for other extensions. Coming from store Sidebery, install the -switch file first."

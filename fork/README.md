@@ -5,6 +5,8 @@ folded, and fold or expand one. Stock Sidebery has no way in for other extension
 ([#616](https://github.com/mbnuqw/sidebery/issues/616)). When it has one, this fork is retired.
 
 The addition is `src/services/folds.external.fg.ts` and its one call in `src/sidebar/sidebar.ts`.
+The fork also installs its updates at once (`src/bg/background.ts`) where Sidebery waits for a
+browser restart.
 
 ## Usage
 
@@ -22,9 +24,12 @@ Only a window whose Sidebery sidebar is open answers. A tab without children can
 
 ### Installing
 
-Download the newest `sidebery-*.xpi` from the releases of this repo and open it in the browser. It
-has Sidebery's id, so it replaces the store version in place and keeps its settings and tree. It is
-not signed, so the browser must allow unsigned extensions (Waterfox, LibreWolf, Developer Edition).
+From the newest release of this repo, open `sidebery-X.Y.Z-switch.xpi` in the browser. It has
+Sidebery's id and the store's version number, so stock Sidebery lets it replace the store version in
+place at once, with settings and tree kept. A build with a higher number would be held back until
+the browser restarts and then dropped. The switch build then updates itself to the numbered fork
+build. Neither is signed, so the browser must allow unsigned extensions (Waterfox, LibreWolf,
+Developer Edition).
 
 ### Keeping it current
 

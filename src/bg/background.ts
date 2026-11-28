@@ -116,11 +116,9 @@ void (async function main() {
   Styles.load()
   Styles.setupListeners()
 
-  browser.runtime.onUpdateAvailable.addListener(details => {
-    const currentVersion = Info.versionToInt(browser.runtime.getManifest().version)
-    const newVersion = Info.versionToInt(details.version)
-    if (newVersion <= currentVersion) browser.runtime.reload()
-  })
+  // Fork: take every update at once. Upstream waits for a browser restart when the version is
+  // newer, and an unsigned build that waited was dropped by the browser instead of installed.
+  browser.runtime.onUpdateAvailable.addListener(() => browser.runtime.reload())
 
   Omnibox.setupListeners()
   Omnibox.load()
