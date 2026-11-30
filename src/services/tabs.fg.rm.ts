@@ -34,11 +34,9 @@ export function removeTabsDescendants(tabIds: ID[]): void {
   for (const tabId of tabIds) {
     const tab = Tabs.byId[tabId]
     if (!tab || tabIds.includes(tab.parentId)) continue
-    for (let i = tab.index + 1, t; i < Tabs.list.length; i++) {
-      t = Tabs.list[i]
-      if (!t || t.lvl <= tab.lvl) break
+    Tabs.forEachDescendant(tab, t => {
       if (!toRm.includes(t.id)) toRm.push(t.id)
-    }
+    })
   }
 
   removeTabs(toRm)
@@ -227,16 +225,14 @@ export async function removeTabs(
     }
 
     if ((rmChildTabsFolded && tab.folded) || rmChildTabsAll) {
-      for (let t, i = tab.index + 1; i < Tabs.list.length; i++) {
-        t = Tabs.list[i]
-        if (!t || t.lvl <= tab.lvl) break
+      Tabs.forEachDescendant(tab, t => {
         if (!tabsMap[t.id]) {
           tabsMap[t.id] = t
           tabs.push(t)
           toRemove.push(t.id)
           if (t.invisible) hasInvisibleTab = true
         }
-      }
+      })
     }
   }
 
@@ -298,7 +294,9 @@ export async function removeTabs(
   })
 
   if (tabs.length === 1) Sidebar.removeFromVisibleTabs(tabs[0].panelId, tabs[0].id)
-  else Sidebar.recalcVisibleTabs(tabs[0]?.panelId ?? NOID)
+  else if (firstTab.pinned && Settings.state.pinnedTabsPosition !== 'panel') {
+    Sidebar.recalcVisibleTabs()
+  } else Sidebar.recalcVisibleTabs(tabs[0]?.panelId ?? NOID)
 
   const tabsInfo = Tabs.getTabsInfo(toRemove, true)
 

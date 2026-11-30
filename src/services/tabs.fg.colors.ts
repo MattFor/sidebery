@@ -71,12 +71,9 @@ export function colorizeBranch(rootId: ID): void {
   const color = Utils.colorFromString(srcStr, 60)
   rootTab.reactive.branchColor = color
 
-  for (let i = rootTab.index + 1; i < Tabs.list.length; i++) {
-    const tab = Tabs.list[i]
-    if (tab.lvl === 0) break
-
+  Tabs.forEachDescendant(rootTab, tab => {
     tab.reactive.branchColor = color
-  }
+  })
 }
 
 export function setBranchColor(tabId: ID): void {
@@ -91,7 +88,7 @@ export function setBranchColor(tabId: ID): void {
   }
 
   let parent = Tabs.byId[tab.parentId]
-  while (parent && parent.lvl > 0) {
+  while (parent && parent.parentId !== NOID) {
     parent = Tabs.byId[parent.parentId]
   }
   if (!parent) return

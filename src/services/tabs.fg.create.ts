@@ -46,13 +46,17 @@ export function createChildTab(tabId: ID, url?: string, containerId?: string): v
   const targetTab = Tabs.byId[tabId]
   if (!targetTab) return
 
-  const panel = Sidebar.panelsById[targetTab.panelId]
+  let panel = Sidebar.panelsById[targetTab.panelId]
+  if (targetTab.pinned && Settings.state.pinnedTabsPosition !== 'panel') {
+    const actPanel = Sidebar.panelsById[Sidebar.activePanelId]
+    if (Utils.isTabsPanel(actPanel)) panel = actPanel
+  }
   if (!Utils.isTabsPanel(panel)) return
 
   const conf = { openerTabId: tabId, autoGroupped: false, index: targetTab.index + 1 }
   const targetIndex = Tabs.getIndexForNewTab(panel, conf)
 
-  Tabs.setNewTabPosition(targetIndex, targetTab.id, targetTab.panelId)
+  Tabs.setNewTabPosition(targetIndex, targetTab.id, panel.id)
 
   const config: browser.tabs.CreateProperties = {
     index: targetIndex,
@@ -308,12 +312,10 @@ export async function reopen(
     if (!tab) continue
     treeUpdate[tab.id] = []
 
-    for (let i = tab.index + 1; i < Tabs.list.length; i++) {
-      const nextTab = Tabs.list[i]
-      if (!nextTab || nextTab.lvl <= tab.lvl) break
+    Tabs.forEachDescendant(tab, nextTab => {
       if (maxIndex < nextTab.index) maxIndex = nextTab.index
       if (nextTab.parentId === tab.id) treeUpdate[tab.id].push(nextTab.id)
-    }
+    })
   }
 
   // Open new tabs
@@ -660,6 +662,15 @@ export function getPanelForNewTab(tab: Tab): TabsPanel | undefined {
 
   // Find panel for tab opened from pinned tab
   if (parentTab && parentTab.pinned) {
+    if (Settings.state.pinnedTabsPosition === 'panel') {
+      const panelOfParent = Sidebar.panelsById[parentTab.panelId]
+      if (
+        Utils.isTabsPanel(panelOfParent) &&
+        (!Settings.state.moveNewTabParentActPanel || panelOfParent === activePanel)
+      ) {
+        return panelOfParent
+      }
+    }
     if (Settings.state.moveNewTabPin === 'start' || Settings.state.moveNewTabPin === 'end') {
       return activePanel || findTabsPanelNearToTabIndex(tab.index)
     }
@@ -849,7 +860,10 @@ export function getParentForNewTab(panel: Panel, conf?: ParentForNewTabConf): ID
   if (openerTabId) parent = Tabs.byId[openerTabId]
 
   // Place new tab opened from pinned tab
-  if (parent && parent.pinned) return
+  if (parent && parent.pinned) {
+    if (Settings.state.tabsTree && !Settings.state.pinnedAutoGroup) return openerTabId
+    return
+  }
 
   // Place new tab opened from another tab
   if (parent && !parent.pinned && parent.panelId === panel.id) {

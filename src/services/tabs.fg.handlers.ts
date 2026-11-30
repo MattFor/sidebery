@@ -529,7 +529,7 @@ async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
     // Get parent id from the next tab and update tree props
     if (tab.openerTabId === undefined) {
       const nextTab = Tabs.list[tab.index + 1]
-      if (nextTab && tab.panelId === nextTab.panelId) {
+      if (nextTab && tab.panelId === nextTab.panelId && nextTab.lvl > 0) {
         tab.parentId = nextTab.parentId
         tab.lvl = nextTab.lvl
         tab.reactive.lvl = nextTab.lvl
@@ -540,7 +540,7 @@ async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
     // and update tree props
     else {
       const parent = Tabs.byId[tab.openerTabId]
-      if (parent && parent.panelId === tab.panelId) {
+      if (parent && Tabs.isSamePinnedScope(parent, tab)) {
         // If parent tab is folded
         if (parent.folded && !attached) {
           // Expand branch
@@ -553,12 +553,14 @@ async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
           }
         }
 
-        let insideBranch = false
-        for (let t, i = parent.index + 1; i < Tabs.list.length; i++) {
-          t = Tabs.list[i]
-          insideBranch = t.id === tab.id
-          if (insideBranch) break
-          if (t.lvl <= parent.lvl) break
+        let insideBranch = parent.pinned
+        if (!insideBranch) {
+          for (let t, i = parent.index + 1; i < Tabs.list.length; i++) {
+            t = Tabs.list[i]
+            insideBranch = t.id === tab.id
+            if (insideBranch) break
+            if (t.lvl <= parent.lvl) break
+          }
         }
         if (insideBranch) {
           tab.parentId = tab.openerTabId
@@ -633,9 +635,11 @@ async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
   }
 
   // Hide native tab if needed
-  if (Settings.state.hideInact && !tab.active) {
+  if (!tab.active && !tab.pinned) {
     const activeTab = Tabs.byId[Tabs.activeId]
-    if (activeTab && activeTab.panelId !== panel.id) {
+    const hideInactive = Settings.state.hideInact && activeTab && activeTab.panelId !== panel.id
+    const hideFolded = Settings.state.hideFoldedTabs && tab.invisible
+    if (hideInactive || hideFolded) {
       browser.tabs.hide?.(tab.id).catch(err => {
         Logs.err('Tabs.onTabCreated: Cannot hide tab:', err)
       })
@@ -992,7 +996,25 @@ function onTabUpdated(tabId: ID, change: browser.tabs.ChangeInfo, nativeTab: Nat
         Tabs.list.splice(startIndex - 1, 0, tab)
         Tabs.updateTabsIndexes()
         Sidebar.recalcTabsPanels()
+        if (Settings.state.tabsTree && tab.isParent) {
+          let contiguous = true
+          for (let i = tab.index + 1; i < Tabs.list.length; i++) {
+            const t = Tabs.list[i]
+            if (t.panelId !== tab.panelId) break
+            if (t.parentId === tab.id) {
+              if (!contiguous) {
+                t.parentId = D.NOID
+                t.invisible = false
+                Tabs.saveTabData(t.id)
+              }
+            } else if (contiguous && !Tabs.findAncestor(t, a => a.id === tab.id)) {
+              contiguous = false
+            }
+          }
+          Tabs.updateTabsTree()
+        }
         Sidebar.recalcVisibleTabs(tab.panelId)
+        if (Settings.state.hideFoldedTabs) Tabs.updateNativeTabsVisibility()
 
         const relGroupTab = Tabs.byId[tab.relGroupId]
         if (relGroupTab) {
@@ -1167,12 +1189,14 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
 
   const toShow: ID[] = []
   const nextTab = Tabs.list[tab.index + 1]
+  const pinnedDescendants =
+    Settings.state.tabsTree && tab.isParent && tab.pinned ? Tabs.getBranch(tab, false) : undefined
   const hasChildren =
     Settings.state.tabsTree &&
     tab.isParent &&
-    nextTab &&
-    nextTab.parentId === tab.id &&
-    nextTab.panelId === tab.panelId
+    (tab.pinned
+      ? !!pinnedDescendants?.length
+      : !!(nextTab && nextTab.parentId === tab.id && nextTab.panelId === tab.panelId))
   let removedTabInfo: RemovedTabInfo | undefined
 
   // Update temp list of removed tabs for restoring reopened tabs state
@@ -1208,6 +1232,7 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
   }
 
   const autoGroup =
+    !tab.pinned &&
     !tab.isGroup &&
     !tab.folded &&
     hasChildren &&
@@ -1219,8 +1244,9 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
   let fullVisTabsRecalcNeeded = false
   handling_descendants: if (hasChildren) {
     const toRemove = []
-    const outdentOnlyFirstChild = !autoGroup && Settings.state.treeRmOutdent === 'first_child'
-    const firstChild = nextTab
+    const outdentOnlyFirstChild =
+      !tab.pinned && !autoGroup && Settings.state.treeRmOutdent === 'first_child'
+    const firstChild = pinnedDescendants ? pinnedDescendants[0] : nextTab
     const rmFoldedChildTabs = Settings.rmChildTabsFolded && !Search.active
     const rmAllChildTabs = Settings.rmChildTabsAll && !Search.active
 
@@ -1243,10 +1269,8 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
       }
     }
 
-    for (let i = tab.index + 1, t; i < Tabs.list.length; i++) {
-      t = Tabs.list[i]
-      if (t.lvl <= tab.lvl) break
-
+    const descendants = pinnedDescendants ?? Tabs.getBranch(tab, false)
+    for (const t of descendants) {
       // Tab will be detached, so skip handling it
       if (detached && Tabs.detachingTabIds.has(t.id)) continue
 
@@ -1268,7 +1292,10 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
         }
         // Or just make them visible, but only if this child tab is a direct
         // descendant OR its branch is not folded
-        else if (t.invisible && (t.parentId === tabId || !Tabs.findAncestor(t, p => p.folded))) {
+        else if (
+          t.invisible &&
+          (t.parentId === tabId || !Tabs.findAncestor(t, p => p.id !== tabId && p.folded))
+        ) {
           t.invisible = false
           fullVisTabsRecalcNeeded = true
           if (t.hidden) toShow.push(t.id)
@@ -1282,7 +1309,7 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
 
       // Decrease indent level of tabs in branch
       // First child
-      if (firstChild.id === t.id) {
+      if (firstChild && firstChild.id === t.id) {
         t.parentId = tab.parentId
         t.reactive.lvl = t.lvl = tab.lvl
       }
@@ -1291,7 +1318,7 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
         // Direct descendant
         if (t.parentId === tab.id) {
           // Set the first child tab as new parent tab (preserve indent)
-          if (outdentOnlyFirstChild) {
+          if (outdentOnlyFirstChild && firstChild) {
             t.parentId = firstChild.id
             if (!firstChild.isParent) {
               firstChild.isParent = true
@@ -1348,8 +1375,10 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
     return
   }
 
-  if (fullVisTabsRecalcNeeded && !Tabs.removingTabs.length) Sidebar.recalcVisibleTabs(panel.id)
-  else Sidebar.removeFromVisibleTabs(panel.id, tabId)
+  if (fullVisTabsRecalcNeeded && !Tabs.removingTabs.length) {
+    if (tab.pinned && Settings.state.pinnedTabsPosition !== 'panel') Sidebar.recalcVisibleTabs()
+    else Sidebar.recalcVisibleTabs(panel.id)
+  } else Sidebar.removeFromVisibleTabs(panel.id, tabId)
 
   // No-empty
   if (!tab.pinned && panel.noEmpty && !panel.reactive.len) {
@@ -1372,16 +1401,20 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
     if (Settings.state.tabsTree && tab.parentId !== D.NOID) {
       const parentTab = Tabs.byId[tab.parentId]
       if (parentTab) {
-        // Update branch length
-        if (removedExternally) parentTab.reactive.branchLen--
-
         // Parent tab is not parent anymore
-        const nextTab = Tabs.list[parentTab.index + 1]
-        if (!nextTab || nextTab?.parentId !== tab.parentId) {
+        const stillParent = parentTab.pinned
+          ? Tabs.list.some(t => t.parentId === parentTab.id)
+          : Tabs.list[parentTab.index + 1]?.parentId === tab.parentId
+        if (!stillParent) {
           parentTab.isParent = false
           parentTab.folded = false
           parentTab.reactive.isParent = false
           parentTab.reactive.folded = false
+          parentTab.reactive.branchLen = 0
+        } else if (parentTab.folded) {
+          Tabs.recalcBranchLen(parentTab.id)
+        } else if (removedExternally) {
+          parentTab.reactive.branchLen--
         }
       }
     }
@@ -1713,7 +1746,11 @@ function onTabActivated(info: browser.tabs.ActiveInfo): void {
     const hideFolded = Settings.state.hideFoldedTabs
     const hideFoldedParent = hideFolded && Settings.state.hideFoldedParent === 'any'
     const hideFoldedGroup = hideFolded && Settings.state.hideFoldedParent === 'group'
-    if (prevActive?.folded && (hideFoldedParent || (hideFoldedGroup && prevActive.isGroup))) {
+    if (
+      prevActive?.folded &&
+      !prevActive.pinned &&
+      (hideFoldedParent || (hideFoldedGroup && prevActive.isGroup))
+    ) {
       browser.tabs.hide?.(prevActive.id).catch(err => {
         Logs.err('Tabs.onTabActivated: Cannot hide prev active tab', err)
       })
@@ -1778,14 +1815,10 @@ function onTabActivated(info: browser.tabs.ActiveInfo): void {
 
   // Auto expand tabs group
   if (Settings.state.autoExpandTabs && tab.isParent && tab.folded && !DnD.reactive.isStarted) {
-    let prevActiveChild
-    for (let i = tab.index + 1; i < Tabs.list.length; i++) {
-      if (Tabs.list[i].lvl <= tab.lvl) break
-      if (Tabs.list[i].id === info.previousTabId) {
-        prevActiveChild = true
-        break
-      }
-    }
+    let prevActiveChild = false
+    Tabs.forEachDescendant(tab, t => {
+      if (t.id === info.previousTabId) prevActiveChild = true
+    })
     if (!prevActiveChild) Tabs.expTabsBranch(tab.id)
   }
   if (tab.invisible) {

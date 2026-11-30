@@ -189,13 +189,16 @@ function getSiblings(id: ID): ID[] | undefined {
 function getSortingChunks(ids: ID[]): ID[][] {
   const groups: ID[][] = []
   const parentIndexes: Partial<Record<ID, number>> = {}
+  const pinnedGroup: ID[] = []
 
   for (const id of ids) {
     const tab = Tabs.byId[id]
     if (!tab) continue
 
-    // Immediately return pinned tabs group
-    if (tab.pinned) return [ids]
+    if (tab.pinned) {
+      pinnedGroup.push(id)
+      continue
+    }
 
     let index = parentIndexes[tab.parentId]
     if (index === undefined) {
@@ -205,6 +208,8 @@ function getSortingChunks(ids: ID[]): ID[][] {
       groups[index].push(id)
     }
   }
+
+  if (pinnedGroup.length > 1) groups.unshift(pinnedGroup)
 
   return groups
 }

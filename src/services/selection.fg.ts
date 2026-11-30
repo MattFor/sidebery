@@ -273,7 +273,7 @@ export function selectTabsBranch(parentTab: Tab): void {
   normal.push(parentTab.id)
   if (normFirst === null) normFirst = parentTab.id
 
-  if (Settings.state.tabsTree) {
+  if (Settings.state.tabsTree && !parentTab.pinned) {
     for (let tab, i = parentTab.index + 1; i < Tabs.list.length; i++) {
       tab = Tabs.list[i]
       if (tab.lvl <= parentTab.lvl) break
@@ -468,7 +468,7 @@ export function deselectTab(id: ID, preserveLocked?: boolean): void {
 export function deselectTabsBranch(parentTab: Tab, preserveLocked?: boolean): void {
   deselectTab(parentTab.id, preserveLocked)
 
-  if (Settings.state.tabsTree) {
+  if (Settings.state.tabsTree && !parentTab.pinned) {
     for (let tab, i = parentTab.index + 1; i < Tabs.list.length; i++) {
       tab = Tabs.list[i]
       if (tab.lvl <= parentTab.lvl) break

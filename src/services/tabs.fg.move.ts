@@ -164,6 +164,10 @@ export async function move(
   // All tabs are pinned and was handled
   if (!tabs.length) {
     Sidebar.recalcTabsPanels()
+    if (Settings.state.tabsTree) {
+      Tabs.updateTabsTree()
+      Sidebar.recalcVisibleTabs()
+    }
     Tabs.cacheTabsData()
 
     // Switch panel
@@ -249,7 +253,10 @@ export async function move(
 
     // Update parent-child relation
     const oldParent = Tabs.byId[tab.parentId]
-    if (tab.parentId !== dst.parentId && (!oldParent || !tabs.includes(oldParent))) {
+    if (
+      tab.parentId !== dst.parentId &&
+      (!oldParent || (!tabs.includes(oldParent) && !pinnedTabs.includes(oldParent)))
+    ) {
       tab.parentId = dst.parentId
 
       if (dstParent) browser.tabs.update(tab.id, { openerTabId: dst.parentId })
@@ -500,7 +507,7 @@ export async function moveToThisWin(
 
     // Update tree level
     const parent = Tabs.byId[tab.parentId]
-    tab.reactive.lvl = tab.lvl = parent ? parent.lvl + 1 : 0
+    tab.reactive.lvl = tab.lvl = parent && !parent.pinned ? parent.lvl + 1 : 0
 
     // Check child tabs
     if (tab.isParent && !tabs.find(t => t.parentId === tab.id)) {

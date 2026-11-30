@@ -203,7 +203,13 @@ export function updateSettings(settings?: SettingsState | null): void {
 
   if (Info.isSidebar && updateSidebarTitleChanged) Sidebar.updateSidebarTitle(0)
 
-  if (pinnedTabsPositionChanged && Sidebar.hasTabs) Sidebar.recalcTabsPanels()
+  if (pinnedTabsPositionChanged && Sidebar.hasTabs) {
+    Sidebar.recalcTabsPanels()
+    if (Settings.state.tabsTree) {
+      Tabs.updateTabsTree()
+      Sidebar.recalcVisibleTabs()
+    }
+  }
 
   if (Sidebar.reMountSidebar) Sidebar.reMountSidebar()
 

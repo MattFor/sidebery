@@ -53,6 +53,7 @@ export let reactive: TabsReactiveState = {
 }
 
 export let ready = false
+export const setReady = (r: boolean) => (ready = r)
 export let tabsReinitializing = false
 
 export let list: T.Tab[] = []
@@ -1005,7 +1006,7 @@ export function reloadTabs(tabIds: ID[] = []): void {
   let limit = Settings.state.tabsReloadLimit
   const tabs = []
   for (const tabId of tabIds) {
-    let tab = Tabs.byId[tabId]
+    const tab = Tabs.byId[tabId]
     if (!tab) continue
 
     if (!RELOADING_QUEUE.includes(tab)) {
@@ -1016,18 +1017,14 @@ export function reloadTabs(tabIds: ID[] = []): void {
     }
 
     if (tab.folded) {
-      const parentLvl = tab.lvl
-      tab = Tabs.list[tab.index + 1]
-      while (tab && tab.lvl > parentLvl) {
-        if (tab && !tabIds.includes(tab.id)) {
-          if (RELOADING_QUEUE.includes(tab)) continue
-          tab.reactive.status = TabStatus.Pending
-          tab.status = 'pending'
-          tab.reloadingChecks = 1
-          tabs.push(tab)
+      forEachDescendant(tab, child => {
+        if (!tabIds.includes(child.id) && !RELOADING_QUEUE.includes(child)) {
+          child.reactive.status = TabStatus.Pending
+          child.status = 'pending'
+          child.reloadingChecks = 1
+          tabs.push(child)
         }
-        tab = Tabs.list[tab.index + 1]
-      }
+      })
     }
   }
 
@@ -1221,11 +1218,6 @@ export function pinTabs(tabIds: ID[]): void {
   for (const tabId of tabIds) {
     const tab = Tabs.byId[tabId]
     if (!tab) continue
-    for (let i = tab.index + 1; i < Tabs.list.length; i++) {
-      const child = Tabs.list[i]
-      if (child.lvl <= tab.lvl) break
-      if (child.parentId === tab.id) child.parentId = tab.parentId
-    }
     browser.tabs.update(tabId, { pinned: true }).catch(err => {
       Logs.err('Tabs.pinTabs: Cannot pin tab:', err)
     })
@@ -1243,11 +1235,6 @@ export function repinTabs(tabIds: ID[]): void {
   for (const tabId of tabIds) {
     const tab = Tabs.byId[tabId]
     if (!tab) continue
-    for (let i = tab.index + 1; i < Tabs.list.length; i++) {
-      const child = Tabs.list[i]
-      if (child.lvl <= tab.lvl) break
-      if (child.parentId === tab.id) child.parentId = tab.parentId
-    }
     browser.tabs.update(tabId, { pinned: !tab.pinned }).catch(err => {
       Logs.err('Tabs.repinTabs: Cannot repin tab:', err)
     })
@@ -1590,6 +1577,11 @@ export function updateNativeTabsVisibility(): void {
   if (toHide.length) browser.tabs.hide(toHide)
 }
 
+export function isSamePinnedScope(parent: T.Tab, child: T.Tab): boolean {
+  if (parent.pinned && Settings.state.pinnedTabsPosition !== 'panel') return true
+  return parent.panelId === child.panelId
+}
+
 /**
  * Returns length of tabs branch
  */
@@ -1598,6 +1590,11 @@ export function getBranchLen(id: ID): number | undefined {
   if (!tab) return
 
   let count = 0
+  if (tab.pinned) {
+    forEachDescendant(tab, () => count++)
+    return count
+  }
+
   const tabsLen = Tabs.list.length
   for (let i = tab.index + 1; i < tabsLen; i++) {
     if (Tabs.list[i].lvl <= tab.lvl) break
@@ -1652,10 +1649,11 @@ export function autoDiscardFolded(rootTab: T.Tab) {
 export function foldTabsBranch(rootTabId: ID): void {
   const toHide: ID[] = []
   const rootTab = Tabs.byId[rootTabId]
-  if (!rootTab) return
+  if (!rootTab || !rootTab.isParent) return
 
   const panel = Sidebar.panelsById[rootTab.panelId]
-  if (!Utils.isTabsPanel(panel)) return
+  const globalPinned = rootTab.pinned && Settings.state.pinnedTabsPosition !== 'panel'
+  if (!globalPinned && !Utils.isTabsPanel(panel)) return
 
   const hideFolded = Settings.state.hideFoldedTabs
   const hideFoldedParent = hideFolded && Settings.state.hideFoldedParent === 'any'
@@ -1665,21 +1663,28 @@ export function foldTabsBranch(rootTabId: ID): void {
   rootTab.reactive.folded = true
 
   let len = 0
-  for (let i = rootTab.index + 1; i < Tabs.list.length; i++) {
-    const t = Tabs.list[i]
-    if (t.lvl <= rootTab.lvl) break
+  const hiddenPerPanel = new Map<ID, number>()
+  forEachDescendant(rootTab, t => {
     if (t.active) browser.tabs.update(rootTabId, { active: true })
     if (!t.invisible) {
       t.invisible = true
       toHide.push(t.id)
+      hiddenPerPanel.set(t.panelId, (hiddenPerPanel.get(t.panelId) ?? 0) + 1)
     }
     len++
+  })
+
+  if (hiddenPerPanel.size) {
+    for (const [panelId, hiddenLen] of hiddenPerPanel) {
+      Sidebar.recalcVisibleTabs(panelId)
+      const targetPanel = Sidebar.panelsById[panelId]
+      if (Utils.isTabsPanel(targetPanel)) Tabs.incrementScrollRetainer(targetPanel, hiddenLen)
+    }
+  } else if (Utils.isTabsPanel(panel)) {
+    Sidebar.recalcVisibleTabs(rootTab.panelId)
   }
 
-  Sidebar.recalcVisibleTabs(rootTab.panelId)
-
   rootTab.reactive.branchLen = len
-  Tabs.incrementScrollRetainer(panel, len)
 
   if (Settings.state.discardFolded) {
     Tabs.autoDiscardFolded(rootTab)
@@ -1692,7 +1697,11 @@ export function foldTabsBranch(rootTabId: ID): void {
   }
 
   // Hide parent tab if it isn't active
-  if (!rootTab.active && (hideFoldedParent || (hideFoldedGroup && rootTab.isGroup))) {
+  if (
+    !rootTab.pinned &&
+    !rootTab.active &&
+    (hideFoldedParent || (hideFoldedGroup && rootTab.isGroup))
+  ) {
     browser.tabs.hide?.(rootTabId).catch(err => {
       Logs.err('Tabs.foldTabsBranch: Cannot hide parent tab:', err)
     })
@@ -1722,31 +1731,37 @@ export function expTabsBranch(rootTabId: ID, noRecursive?: boolean, noAutoFold?:
   if (!rootTab) return
 
   const panel = Sidebar.panelsById[rootTab.panelId]
-  if (!Utils.isTabsPanel(panel)) return
+  const globalPinned = rootTab.pinned && Settings.state.pinnedTabsPosition !== 'panel'
+  if (!globalPinned && !Utils.isTabsPanel(panel)) return
 
   rootTab.lastExpanded = Date.now()
   if (rootTab.invisible && !noRecursive) expTabsBranch(rootTab.parentId)
 
-  let count = 0
+  rootTab.reactive.folded = rootTab.folded = false
+
+  const shownIds = new Set<ID>([rootTabId])
+  const shownPerPanel = new Map<ID, number>()
   for (const tab of Tabs.list) {
-    if (tab.pinned || tab.panelId !== tab.panelId) continue
     if (
       autoFoldTabs &&
       tab.id !== rootTabId &&
       tab.isParent &&
       !tab.folded &&
-      tab.lvl === rootTab.lvl
+      tab.lvl === rootTab.lvl &&
+      !shownIds.has(tab.parentId) &&
+      !Tabs.findAncestor(rootTab, a => a.id === tab.id) &&
+      (globalPinned ||
+        (tab.pinned && Settings.state.pinnedTabsPosition !== 'panel') ||
+        tab.panelId === rootTab.panelId)
     ) {
       autoFold.push(tab)
     }
-    if (tab.id === rootTabId) {
-      tab.reactive.folded = tab.folded = false
-    }
+    if (tab.pinned) continue
     if (tab.id !== rootTabId && tab.folded) preserve.push(tab.id)
-    if (tab.parentId === rootTabId || toShow.includes(tab.parentId)) {
-      if (tab.invisible && (tab.parentId === rootTabId || !preserve.includes(tab.parentId))) {
+    if (shownIds.has(tab.parentId) && !preserve.includes(tab.parentId)) {
+      if (tab.invisible) {
         tab.invisible = false
-        count++
+        shownPerPanel.set(tab.panelId, (shownPerPanel.get(tab.panelId) ?? 0) + 1)
 
         // Don't show sub-parent tabs if they're folded
         const leaveHidden =
@@ -1754,11 +1769,21 @@ export function expTabsBranch(rootTabId: ID, noRecursive?: boolean, noAutoFold?:
 
         if (!leaveHidden) toShow.push(tab.id)
       }
+      if (!tab.folded) shownIds.add(tab.id)
     }
   }
 
-  if (!rootTab.invisible) Sidebar.recalcVisibleTabs(rootTab.panelId)
-  if (!rootTab.invisible && count) Tabs.decrementScrollRetainer(panel, count)
+  if (!rootTab.invisible) {
+    if (shownPerPanel.size) {
+      for (const [panelId, shownLen] of shownPerPanel) {
+        Sidebar.recalcVisibleTabs(panelId)
+        const targetPanel = Sidebar.panelsById[panelId]
+        if (Utils.isTabsPanel(targetPanel)) Tabs.decrementScrollRetainer(targetPanel, shownLen)
+      }
+    } else if (Utils.isTabsPanel(panel)) {
+      Sidebar.recalcVisibleTabs(rootTab.panelId)
+    }
+  }
 
   // Auto fold
   if (Settings.state.autoFoldTabs) {
@@ -1781,7 +1806,7 @@ export function expTabsBranch(rootTabId: ID, noRecursive?: boolean, noAutoFold?:
   }
 
   // Show the parent tab when expanding the group
-  if (hideFolded && (hideFoldedParent || (hideFoldedGroup && rootTab.isGroup))) {
+  if (!rootTab.pinned && hideFolded && (hideFoldedParent || (hideFoldedGroup && rootTab.isGroup))) {
     toShow.unshift(rootTabId)
   }
 
@@ -1819,10 +1844,10 @@ export function toggleBranch(tabId?: ID): void {
   let tab = Tabs.byId[tabId]
   if (!tab) tab = Tabs.byId[Tabs.activeId]
   if (tab && !tab.isParent && +tab.parentId > -1) tab = Tabs.byId[tab.parentId]
-  if (!tab) return
+  if (!tab || !tab.isParent) return
 
-  if (tab.folded) expTabsBranch(tabId)
-  else foldTabsBranch(tabId)
+  if (tab.folded) expTabsBranch(tab.id)
+  else foldTabsBranch(tab.id)
 }
 
 /**
@@ -1864,7 +1889,7 @@ export function flattenTabs(tabIds: ID[]): void {
   // Flatten branch if selected only one non-parent tab
   if (tabIds.length === 1) {
     const tab = Tabs.byId[tabIds[0]]
-    if (tab && !tab.isParent && tab.lvl > 0) {
+    if (tab && !tab.isParent && (tab.lvl > 0 || tab.parentId !== D.NOID)) {
       const parentTab = Tabs.byId[tab.parentId]
       if (parentTab) tabIds.unshift(parentTab.id)
     }
@@ -1897,6 +1922,7 @@ export function flattenTabs(tabIds: ID[]): void {
 
   let updVisPanelId: ID | undefined = D.NOID
   for (const tab of tabsToFlatten) {
+    if (tab.pinned) continue
     tab.reactive.lvl = tab.lvl = minLvlTab.lvl
     tab.parentId = minLvlTab.parentId
     if (tab.invisible) {
@@ -1935,7 +1961,7 @@ export function updateTabsTree(startIndex = 0, endIndex = -1): void {
   // Reset parent-flags of the last tab
   if (Tabs.list[endIndex - 1]) {
     const tab = Tabs.list[endIndex - 1]
-    if (tab) {
+    if (tab && !tab.pinned) {
       tab.reactive.isParent = tab.isParent = false
       tab.reactive.folded = tab.folded = false
     }
@@ -1953,19 +1979,21 @@ export function updateTabsTree(startIndex = 0, endIndex = -1): void {
       tab.parentId = -1
       tab.reactive.lvl = tab.lvl = 0
       tab.invisible = false
-      tab.reactive.isParent = tab.isParent = false
-      tab.reactive.folded = tab.folded = false
       continue
     }
     prevTab = Tabs.list[i - 1]
 
     let parent = Tabs.byId[tab.parentId]
-    if (parent && (parent.pinned || parent.index >= tab.index)) {
+    if (parent && parent.index >= tab.index) {
       parent = undefined
     }
 
     // Parent is defined
-    if (parent && !parent.pinned && parent.panelId === tab.panelId) {
+    if (parent && parent.pinned && isSamePinnedScope(parent, tab)) {
+      parent.reactive.isParent = parent.isParent = true
+      tab.reactive.lvl = tab.lvl = 0
+      tab.invisible = parent.folded
+    } else if (parent && !parent.pinned && parent.panelId === tab.panelId) {
       if (parent.lvl === maxLvl) {
         parent.reactive.isParent = parent.isParent = false
         parent.reactive.folded = parent.folded = false
@@ -1983,6 +2011,7 @@ export function updateTabsTree(startIndex = 0, endIndex = -1): void {
       if (prevTab && prevTab.id !== tab.parentId && prevTab.lvl < tab.lvl) {
         for (let j = tab.index; j--; ) {
           const backTab = Tabs.list[j]
+          if (backTab.pinned) break
           if (backTab.id === parent.id) break
           if (backTab.panelId !== tab.panelId) break
           if (parent.lvl === maxLvl) {
@@ -2003,7 +2032,7 @@ export function updateTabsTree(startIndex = 0, endIndex = -1): void {
     }
 
     // Reset parent-flags of prev tab if current tab have same lvl
-    if (prevTab && prevTab.lvl >= tab.lvl) {
+    if (prevTab && !prevTab.pinned && prevTab.lvl >= tab.lvl) {
       prevTab.reactive.isParent = prevTab.isParent = false
       prevTab.reactive.folded = prevTab.folded = false
     }
@@ -2042,6 +2071,42 @@ export function updateTabsTree(startIndex = 0, endIndex = -1): void {
   // Calc last folded branch length
   if (foldedBranchLvl > -1 && foldedBranchRoot) {
     foldedBranchRoot.reactive.branchLen = foldedBranchLenCount
+  }
+
+  // Reconcile parent/folded state and branch length for pinned tabs
+  if (Tabs.list[0]?.pinned) {
+    const pinnedCounts = new Map<ID, number>()
+    const rootPinById = new Map<ID, ID>()
+    for (const t of Tabs.list) {
+      if (t.pinned) {
+        pinnedCounts.set(t.id, 0)
+        continue
+      }
+      let rootPinId: ID | undefined
+      if (pinnedCounts.has(t.parentId)) {
+        const pinTab = Tabs.byId[t.parentId]
+        if (pinTab && isSamePinnedScope(pinTab, t)) rootPinId = t.parentId
+      } else {
+        rootPinId = rootPinById.get(t.parentId)
+      }
+      if (rootPinId !== undefined) {
+        rootPinById.set(t.id, rootPinId)
+        pinnedCounts.set(rootPinId, (pinnedCounts.get(rootPinId) ?? 0) + 1)
+      }
+    }
+    for (const [pinId, count] of pinnedCounts) {
+      const pinTab = Tabs.byId[pinId]
+      if (!pinTab) continue
+      const hasChildren = count > 0
+      pinTab.reactive.isParent = pinTab.isParent = hasChildren
+      if (!hasChildren) {
+        pinTab.reactive.folded = pinTab.folded = false
+        pinTab.reactive.branchLen = 0
+      } else if (pinTab.folded) {
+        pinTab.reactive.folded = true
+        pinTab.reactive.branchLen = count
+      }
+    }
   }
 }
 
@@ -2237,7 +2302,7 @@ export function findSuccessorTab(tab: T.Tab, exclude?: readonly ID[]): T.Tab | u
   // -    Plain tabs structure
   // - or Backward direction
   // - or Tab without parent
-  if (!tree || !dirNext || tab.parentId === -1) {
+  if (!tree || !dirNext || tab.parentId === -1 || tab.lvl === 0) {
     mode = SuccessorSearchMode.InPanelTick
   }
 
@@ -2511,10 +2576,8 @@ export function getTabsInfo(ids: ID[], setPanelId?: boolean): T.ItemInfo[] {
 
       // Include folded tabs
       if (tab.folded) {
-        for (let i = tab.index + 1; i < Tabs.list.length; i++) {
-          const child = Tabs.list[i]
-          if (!child.invisible) break
-          if (ids.includes(child.id)) continue
+        const pushChild = (child: T.Tab) => {
+          if (ids.includes(child.id)) return
           const subInfo: T.ItemInfo = {
             id: child.id,
             url: child.url,
@@ -2528,6 +2591,15 @@ export function getTabsInfo(ids: ID[], setPanelId?: boolean): T.ItemInfo[] {
           if (child.folded) subInfo.folded = true
           if (setPanelId) subInfo.panelId = child.panelId
           items.push(subInfo)
+        }
+        if (tab.pinned) {
+          forEachDescendant(tab, pushChild)
+        } else {
+          for (let i = tab.index + 1; i < Tabs.list.length; i++) {
+            const child = Tabs.list[i]
+            if (!child.invisible) break
+            pushChild(child)
+          }
         }
       }
     }
@@ -2544,6 +2616,11 @@ export function getBranch(rootTab: T.Tab, withRoot = true): T.Tab[] {
   const target = Tabs.list[rootTab.index]
   if (!target || target.id !== rootTab.id) return result
 
+  if (rootTab.pinned) {
+    forEachDescendant(rootTab, child => result.push(child))
+    return result
+  }
+
   const rootLvl = rootTab.lvl
   let index = rootTab.index + 1
   let child: T.Tab | undefined = Tabs.list[index++]
@@ -2559,6 +2636,19 @@ export function forEachDescendant(rootTab: T.Tab, cb: (t: T.Tab) => void) {
   // Check tab index
   const target = Tabs.list[rootTab.index]
   if (!target || target.id !== rootTab.id) return Logs.warn('Tabs.forEachDescendant: Wrong index')
+
+  if (rootTab.pinned) {
+    const branchIds = new Set<ID>([rootTab.id])
+    for (let i = rootTab.index + 1; i < Tabs.list.length; i++) {
+      const t = Tabs.list[i]
+      if (t.pinned) continue
+      if (branchIds.has(t.parentId)) {
+        branchIds.add(t.id)
+        cb(t)
+      }
+    }
+    return
+  }
 
   const rootLvl = rootTab.lvl
   let index = rootTab.index + 1
@@ -2601,7 +2691,7 @@ export async function copy(ids: ID[], template: T.CopyTemplate) {
 
     // Get indent lvl
     let indentLvl = 0
-    if (tab.lvl > 0) {
+    if (tab.lvl > 0 || tab.parentId !== D.NOID) {
       const pTabId = Tabs.findAncestorId(id, pid => ids.includes(pid))
       const pLvl = pTabId ? indentLevelsById.get(pTabId) : undefined
       indentLvl = pLvl !== undefined ? pLvl + 1 : 0
@@ -2640,7 +2730,7 @@ export async function pasteAfter(dstIds: ID[]) {
   const panelId = lastSelTab.panelId
   const parentId = lastSelTab.parentId
   let index = lastSelTab.index + 1
-  if (lastSelTab.isParent) {
+  if (lastSelTab.isParent && !lastSelTab.pinned) {
     index = lastSelTab.index + (Tabs.getBranchLen(lastSelTab.id) ?? 0) + 1
   }
 
