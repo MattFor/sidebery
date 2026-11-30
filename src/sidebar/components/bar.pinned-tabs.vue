@@ -75,11 +75,16 @@ const onWheel = Mouse.getWheelDebouncer(E.WheelDirection.Vertical, (e: WheelEven
 })
 
 // Where the list draws branches its rows animate as tab-list.vue's do: new rows fade in, moved rows slide
+// What follows the rows slides with them: the bar keeps its old height and moves to the new one, so the
+// panel under it follows, and the separator shifts back by the same amount
 const rootEl = useTemplateRef('rootEl')
 const animated = () => Tabs.ready && !!rootEl.value && Sidebar.pinnedBranchesInBar()
+let prevHeight = 0
+let heightTimeout: number | undefined
 
 onBeforeUpdate(() => {
   if (!animated()) return
+  prevHeight = rootEl.value?.offsetHeight ?? 0
   for (const el of rootEl.value?.children ?? []) {
     ;(el as HTMLElement).__sdbr_prevOffsetTop = (el as HTMLElement).offsetTop
   }
@@ -104,10 +109,25 @@ onUpdated(() => {
       el.style.transitionDuration = '0s'
     }
   }
-  if (!added.length && !moved.length) return
+  const bar = rootEl.value as HTMLElement
+  bar.style.height = ''
+  const dh = Settings.state.animations ? prevHeight - bar.offsetHeight : 0
+  if (!added.length && !moved.length && !dh) return
+  if (dh) {
+    bar.style.height = `${prevHeight}px`
+    bar.style.setProperty('--pinned-shift', `${dh}px`)
+    bar.style.setProperty('--pinned-shift-dur', '0s')
+  }
 
   document.body.offsetHeight // force reflow
 
+  if (dh) {
+    bar.style.height = `${prevHeight - dh}px`
+    bar.style.removeProperty('--pinned-shift')
+    bar.style.removeProperty('--pinned-shift-dur')
+    clearTimeout(heightTimeout)
+    heightTimeout = setTimeout(() => (bar.style.height = ''), Sidebar.transitionDurNorm)
+  }
   for (const el of moved) {
     el.style.transform = ''
     el.style.pointerEvents = ''

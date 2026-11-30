@@ -32,6 +32,9 @@
   scrollbar-width: thin
   padding: 0 0 calc(var(--tabs-margin) + 4px)
   grid-gap: 0
+  // While its height animates the rows keep theirs
+  align-content: flex-start
+  transition: padding var(--d-fast), height var(--d-norm)
 
 // Left/Right
 #root[data-pinned-tabs-position="left"] .PinnedTabsBar
@@ -87,6 +90,9 @@
   bottom: auto
   flex-shrink: 0
   margin-top: 4px
+  // Slides with the rows above it (bar.pinned-tabs.vue)
+  transform: translateY(var(--pinned-shift, 0px))
+  transition: transform var(--pinned-shift-dur, var(--d-norm))
 
 // ---
 // -- Tab wrapper
