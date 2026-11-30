@@ -473,12 +473,13 @@ export function getPinnedDropPos(
 function setPinnedTabDst(e: DragEvent, tab: T.Tab): void {
   const position = Settings.state.pinnedTabsPosition
   const vertical = position === 'left' || position === 'right' || Settings.state.pinnedTabsList
+  // Where the list draws branches, a pinned tab nests too: it becomes a normal tab under the target
+  const srcPinned = srcPin || items.some(i => Tabs.byId[i.id]?.pinned)
   const nest =
     Settings.state.tabsTree &&
     !Settings.state.pinnedAutoGroup &&
     srcType === E.DragType.Tabs &&
-    !srcPin &&
-    !items.some(i => Tabs.byId[i.id]?.pinned)
+    (!srcPinned || (Sidebar.pinnedBranchesInBar() && srcWinId === Windows.id))
   const rect = (e.target as HTMLElement).getBoundingClientRect()
   const where = getPinnedDropPos(rect, e.clientX, e.clientY, vertical, nest)
   if (!tab.pinned) return setBranchRowDst(tab, where)
@@ -520,6 +521,30 @@ function setBranchRowDst(tab: T.Tab, where: 'before' | 'inside' | 'after'): void
     reactive.dstIndex = tab.index + (Tabs.getBranchLen(tab.id) ?? 0) + 1
     reactive.dstParentId = tab.parentId
   }
+}
+
+/**
+ * A pinned tab is dragged without its branch. When the drop unpins it, its branch goes with it,
+ * or Tabs.move would hand its children to nobody.
+ */
+function withPinnedBranch(dragged: T.DragItem[]): T.DragItem[] {
+  // ponytail: one dragged tab only; several need Tabs.move to cut tabs out of index order
+  const tab = dragged.length === 1 ? Tabs.byId[dragged[0].id] : undefined
+  if (!tab?.pinned || !tab.isParent) return dragged
+  const out = [...dragged]
+  Tabs.forEachDescendant(tab, t => {
+    out.push({
+      id: t.id,
+      url: t.url,
+      title: t.title,
+      parentId: t.parentId,
+      container: t.cookieStoreId,
+      customTitle: t.customTitle,
+      customColor: t.customColor,
+      folded: t.folded,
+    })
+  })
+  return out
 }
 
 /** Whether the event comes from a row drawn in the pinned tabs bar */
@@ -1211,9 +1236,10 @@ export async function onDrop(e: DragEvent): Promise<void> {
   const fromHistory = srcT === E.DragType.History
   const bookmarksWasUnloaded = !Bookmarks.tree.length
 
-  const dndItems = DnD.items
   const src = getSrcInfo()
   const dst = getDstInfo()
+  const unpins = srcT === E.DragType.Tabs && toTabs && dst.pinned === false
+  const dndItems = unpins && srcWinId === Windows.id ? withPinnedBranch(DnD.items) : DnD.items
 
   if (Sidebar.reactive.hiddenPanelsPopup) Sidebar.closeHiddenPanelsPopup()
   if ((toTabs && !DnD.reactive.dstPin && !DnD.reactive.dstInPinned) || toBookmarks) {

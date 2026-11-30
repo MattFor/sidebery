@@ -70,14 +70,14 @@ describe('Dropping tabs onto pinned tabs', () => {
     setDefaultMTabPanel('p1')
     Sidebar.setActivePanelId('p1')
     const pin = addMTab({ id: 1, pinned: true })
-    addMTab({ id: 2, pinned: true })
+    const pin2 = addMTab({ id: 2, pinned: true })
     addMTab({ id: 3 })
     const child = addMTab({ id: 4, parentId: 1 })
     const tab = addMTab({ id: 5 })
     Sidebar.recalcTabsPanels()
     Tabs.updateTabsTree()
     Sidebar.recalcVisibleTabs()
-    return { panel, pin, child, tab }
+    return { panel, pin, pin2, child, tab }
   }
 
   // As tab.vue starts a drag
@@ -286,6 +286,78 @@ describe('Dropping tabs onto pinned tabs', () => {
       expect(tab.parentId).toBe(child.id)
       expect(tab.lvl).toBe(1)
       expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4, 5] })
+    })
+
+    test('a pinned tab dropped on the middle of a pinned tab becomes its child', async () => {
+      const { panel, pin, pin2: dragged } = setup(position)
+      dragTab(dragged.id)
+      const e = overTab(pin.id, 0.5, true)
+      DnD.onDragEnter(e)
+      DnD.onDragMove(e)
+      expect(DnD.reactive.dstInPinned).toBe(true)
+      expect(DnD.reactive.dstPin).toBe(false)
+      expect(DnD.reactive.dstParentId).toBe(pin.id)
+
+      await DnD.onDrop(e)
+      expect(browser.tabs.update).toHaveBeenCalledWith(dragged.id, { pinned: false })
+      expect(dragged.pinned).toBe(false)
+      expect(dragged.parentId).toBe(pin.id)
+      expect(pin.pinned).toBe(true)
+      expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 3, 4, 5])
+      expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [2, 4] })
+      expect(panel.reactive.visibleTabIds).toStrictEqual([3, 5])
+
+      Tabs.foldTabsBranch(pin.id)
+      expect(dragged.invisible).toBe(true)
+      expect(pin.reactive.branchLen).toBe(2)
+    })
+
+    test('a pinned tab nested under another takes its own branch along', async () => {
+      const { panel, pin, pin2: dragged, tab } = setup(position)
+      tab.parentId = dragged.id
+      Tabs.updateTabsTree()
+      Sidebar.recalcVisibleTabs()
+      expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4], 2: [5] })
+
+      dragTab(dragged.id)
+      const e = overTab(pin.id, 0.5, true)
+      DnD.onDragEnter(e)
+      await DnD.onDrop(e)
+      expect(dragged.pinned).toBe(false)
+      expect(dragged.parentId).toBe(pin.id)
+      expect(tab.parentId).toBe(dragged.id)
+      expect(tab.lvl).toBe(1)
+      expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 5, 3, 4])
+      expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [2, 5, 4] })
+      expect(panel.reactive.visibleTabIds).toStrictEqual([3])
+    })
+
+    test('the edge of a pinned tab still only reorders a dragged pinned tab', async () => {
+      const { pin, pin2: dragged } = setup(position)
+      dragTab(dragged.id)
+      const e = overTab(pin.id, 0.1, true)
+      DnD.onDragEnter(e)
+      DnD.onDragMove(e)
+      expect(DnD.reactive.dstInPinned).toBe(false)
+      expect(DnD.reactive.dstPin).toBe(true)
+
+      await DnD.onDrop(e)
+      expect(dragged.pinned).toBe(true)
+      expect(dragged.parentId).toBe(D.NOID)
+      expect(Tabs.list.map(t => t.id)).toStrictEqual([2, 1, 3, 4, 5])
+    })
+
+    test('a pinned tab dropped on a row of its own branch stays as it is', async () => {
+      const { pin, child } = setup(position)
+      dragTab(pin.id)
+      const e = overBarRow(child.id, 0.5)
+      DnD.onDragEnter(e)
+      DnD.onDragMove(e)
+      await DnD.onDrop(e)
+      expect(pin.pinned).toBe(true)
+      expect(pin.parentId).toBe(D.NOID)
+      expect(child.parentId).toBe(pin.id)
+      expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 3, 4, 5])
     })
 
     test('the edge of a branch row puts the tab beside it', async () => {
