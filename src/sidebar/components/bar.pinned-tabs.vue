@@ -1,27 +1,28 @@
 <template lang="pug">
 .PinnedTabsBar(
+  ref="rootEl"
   tabindex="-1"
   :data-empty="pinnedTabs.length === 0"
   :data-dnd-end="dropToEnd"
   data-dnd-type="pinned-bar"
   :data-dnd-id="panel?.id ?? NOID"
   @wheel="onWheel"
-  @drop="onDrop")
-  template(v-for="id in pinnedTabs" :key="id")
-    .tab-wrapper(
-      :data-targeted="DnD.reactive.dstPin && dropId === id"
-      :data-drop-inside="DnD.reactive.dstInPinned && DnD.reactive.dstParentId === id")
-      Tab(:tabId="id")
-    .branch-tab(
-      v-for="childId in branches[id]"
-      :key="childId"
-      :data-drop-edge="DnD.reactive.dstBarRowId === childId ? DnD.reactive.dstBarEdge : ''"
-      :data-drop-inside="DnD.reactive.dstInPinned && DnD.reactive.dstParentId === childId")
-      Tab(:tabId="childId")
+  @drop="DnD.onPinnedBarDrop")
+  //- A branch row's indent strip is part of that row as a drop target
+  div(
+    v-for="row in rows"
+    :key="row.id"
+    :class="row.branch ? 'branch-tab' : 'tab-wrapper'"
+    :data-dnd-type="row.branch ? 'tab' : null"
+    :data-dnd-id="row.branch ? row.id : null"
+    :data-targeted="DnD.reactive.dstPin && dropId === row.id"
+    :data-drop-edge="DnD.reactive.dstBarRowId === row.id ? DnD.reactive.dstBarEdge : ''"
+    :data-drop-inside="DnD.reactive.dstInPinned && DnD.reactive.dstParentId === row.id")
+    Tab(:tabId="row.id")
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue'
+import { computed, onBeforeUpdate, onUpdated, useTemplateRef } from 'vue'
 import type * as T from 'src/types'
 import * as E from 'src/enums'
 import * as Settings from 'src/services/settings'
@@ -42,6 +43,15 @@ const pinnedTabs = computed(() => {
 const branches = computed<Record<ID, ID[]>>(() => {
   const panel = props.panel ?? Sidebar.panelsById[Sidebar.reactive.activePanelId]
   return Utils.isTabsPanel(panel) ? panel.reactive.pinnedBranches : {}
+})
+// Each pinned tab and then its branch, in one keyed list: a row that moves keeps its element
+const rows = computed(() => {
+  const out: { id: ID; branch: boolean }[] = []
+  for (const id of pinnedTabs.value) {
+    out.push({ id, branch: false })
+    for (const childId of branches.value[id] ?? []) out.push({ id: childId, branch: true })
+  }
+  return out
 })
 const dropId = computed(() => {
   const tab = Tabs.list[DnD.reactive.dstIndex]
@@ -64,8 +74,55 @@ const onWheel = Mouse.getWheelDebouncer(E.WheelDirection.Vertical, (e: WheelEven
   }
 })
 
-function onDrop(): void {
-  DnD.reactive.dstType = E.DropType.Tabs
-  if (!DnD.reactive.dstInPinned) DnD.reactive.dstPin = true
-}
+// Where the list draws branches its rows animate as tab-list.vue's do: new rows fade in, moved rows slide
+const rootEl = useTemplateRef('rootEl')
+const animated = () => Tabs.ready && !!rootEl.value && Sidebar.pinnedBranchesInBar()
+
+onBeforeUpdate(() => {
+  if (!animated()) return
+  for (const el of rootEl.value?.children ?? []) {
+    ;(el as HTMLElement).__sdbr_prevOffsetTop = (el as HTMLElement).offsetTop
+  }
+})
+
+onUpdated(() => {
+  if (!animated()) return
+  const added: HTMLElement[] = []
+  const moved: HTMLElement[] = []
+  for (const row of (rootEl.value?.children ?? []) as HTMLElement[]) {
+    const el = row.firstElementChild as HTMLElement | null
+    const prevTop = row.__sdbr_prevOffsetTop
+    if (!el) continue
+    if (prevTop === undefined) {
+      added.push(el)
+      el.style.transitionDuration = '0s'
+      el.classList.add('-hidden')
+    } else if (Settings.state.animations && prevTop !== row.offsetTop) {
+      moved.push(el)
+      el.style.transform = `translateY(${prevTop - row.offsetTop}px)`
+      el.style.pointerEvents = 'none'
+      el.style.transitionDuration = '0s'
+    }
+  }
+  if (!added.length && !moved.length) return
+
+  document.body.offsetHeight // force reflow
+
+  for (const el of moved) {
+    el.style.transform = ''
+    el.style.pointerEvents = ''
+    el.style.transitionDuration = ''
+  }
+  const delayStep = Math.trunc(Sidebar.transitionDurNorm / added.length / 2)
+  let delay = 0
+  for (const el of added) {
+    el.style.transitionDuration = ''
+    el.classList.remove('-hidden')
+    if (added.length > 1) {
+      el.style.transitionDelay = `${delay}ms`
+      el.addEventListener('transitionend', () => (el.style.transitionDelay = ''), { once: true })
+      delay += delayStep
+    }
+  }
+})
 </script>

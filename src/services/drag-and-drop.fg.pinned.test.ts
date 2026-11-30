@@ -7,6 +7,7 @@ import * as Sidebar from 'src/services/sidebar.fg'
 import * as Settings from 'src/services/settings'
 import * as Selection from 'src/services/selection.fg'
 import * as Windows from 'src/services/windows.fg'
+import type { Tab } from 'src/types'
 import { addMTab, resetMTabs, setDefaultMTabPanel } from 'src/defaults/mocks.tabs.fg'
 import { addMPanel, resetMSidebar } from 'src/defaults/mocks.sidebar.fg'
 
@@ -61,23 +62,34 @@ describe('Dropping tabs onto pinned tabs', () => {
     Settings.resetSettings()
   })
 
-  // Pinned 1 and 2, normal 3, child 4 of pinned 1, dragged 5
-  function setup(position: (typeof POSITIONS)[number]) {
+  // Pinned 1 and 2, normal 3, child 4 of pinned 1, dragged 5 (or `tabs`)
+  function setup(
+    position: (typeof POSITIONS)[number],
+    tabs: Partial<Tab>[] = [
+      { id: 1, pinned: true },
+      { id: 2, pinned: true },
+      { id: 3 },
+      { id: 4, parentId: 1 },
+      { id: 5 },
+    ]
+  ) {
     Settings.state.pinnedTabsPosition = position
     const panel = addMPanel({ type: PanelType.tabs, id: 'p1' })
     if (panel?.type !== PanelType.tabs) throw new Error('expected tabs panel')
     Sidebar.reactive.nav = [...Sidebar.nav]
     setDefaultMTabPanel('p1')
     Sidebar.setActivePanelId('p1')
-    const pin = addMTab({ id: 1, pinned: true })
-    const pin2 = addMTab({ id: 2, pinned: true })
-    addMTab({ id: 3 })
-    const child = addMTab({ id: 4, parentId: 1 })
-    const tab = addMTab({ id: 5 })
+    const [pin, pin2, , child, tab] = tabs.map(t => addMTab(t))
     Sidebar.recalcTabsPanels()
     Tabs.updateTabsTree()
     Sidebar.recalcVisibleTabs()
     return { panel, pin, pin2, child, tab }
+  }
+
+  // As the browser does: the pinned bar's own drop handler runs first, then the sidebar's
+  function dropInBar(e: DragEvent) {
+    DnD.onPinnedBarDrop()
+    return DnD.onDrop(e)
   }
 
   // As tab.vue starts a drag
@@ -120,7 +132,7 @@ describe('Dropping tabs onto pinned tabs', () => {
     expect(DnD.reactive.dstPin).toBe(false)
     expect(DnD.reactive.dstParentId).toBe(pin.id)
 
-    await DnD.onDrop(e)
+    await dropInBar(e)
 
     expect(tab.pinned).toBe(false)
     expect(tab.parentId).toBe(pin.id)
@@ -154,7 +166,7 @@ describe('Dropping tabs onto pinned tabs', () => {
     expect(DnD.reactive.dstPin).toBe(true)
     expect(DnD.reactive.dstIndex).toBe(pin.index + 1)
 
-    await DnD.onDrop(after)
+    await dropInBar(after)
     expect(tab.pinned).toBe(true)
     expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 5, 2, 3, 4])
   })
@@ -263,7 +275,7 @@ describe('Dropping tabs onto pinned tabs', () => {
       dragTab(tab.id)
       const e = overTab(pin.id, 0.5, true)
       DnD.onDragEnter(e)
-      await DnD.onDrop(e)
+      await dropInBar(e)
       expect(tab.parentId).toBe(pin.id)
       expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [5, 4] })
       expect(panel.reactive.visibleTabIds).toStrictEqual([3])
@@ -282,7 +294,7 @@ describe('Dropping tabs onto pinned tabs', () => {
       expect(DnD.reactive.dstInPinned).toBe(true)
       expect(DnD.reactive.dstParentId).toBe(child.id)
 
-      await DnD.onDrop(e)
+      await dropInBar(e)
       expect(tab.parentId).toBe(child.id)
       expect(tab.lvl).toBe(1)
       expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4, 5] })
@@ -298,7 +310,7 @@ describe('Dropping tabs onto pinned tabs', () => {
       expect(DnD.reactive.dstPin).toBe(false)
       expect(DnD.reactive.dstParentId).toBe(pin.id)
 
-      await DnD.onDrop(e)
+      await dropInBar(e)
       expect(browser.tabs.update).toHaveBeenCalledWith(dragged.id, { pinned: false })
       expect(dragged.pinned).toBe(false)
       expect(dragged.parentId).toBe(pin.id)
@@ -322,7 +334,7 @@ describe('Dropping tabs onto pinned tabs', () => {
       dragTab(dragged.id)
       const e = overTab(pin.id, 0.5, true)
       DnD.onDragEnter(e)
-      await DnD.onDrop(e)
+      await dropInBar(e)
       expect(dragged.pinned).toBe(false)
       expect(dragged.parentId).toBe(pin.id)
       expect(tab.parentId).toBe(dragged.id)
@@ -341,7 +353,7 @@ describe('Dropping tabs onto pinned tabs', () => {
       expect(DnD.reactive.dstInPinned).toBe(false)
       expect(DnD.reactive.dstPin).toBe(true)
 
-      await DnD.onDrop(e)
+      await dropInBar(e)
       expect(dragged.pinned).toBe(true)
       expect(dragged.parentId).toBe(D.NOID)
       expect(Tabs.list.map(t => t.id)).toStrictEqual([2, 1, 3, 4, 5])
@@ -353,7 +365,7 @@ describe('Dropping tabs onto pinned tabs', () => {
       const e = overBarRow(child.id, 0.5)
       DnD.onDragEnter(e)
       DnD.onDragMove(e)
-      await DnD.onDrop(e)
+      await dropInBar(e)
       expect(pin.pinned).toBe(true)
       expect(pin.parentId).toBe(D.NOID)
       expect(child.parentId).toBe(pin.id)
@@ -371,12 +383,82 @@ describe('Dropping tabs onto pinned tabs', () => {
       expect(DnD.reactive.dstBarRowId).toBe(child.id)
       expect(DnD.reactive.dstBarEdge).toBe('before')
 
-      await DnD.onDrop(e)
+      await dropInBar(e)
       expect(tab.pinned).toBe(false)
       expect(tab.parentId).toBe(pin.id)
       expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 3, 5, 4])
       expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [5, 4] })
       expect(panel.reactive.visibleTabIds).toStrictEqual([3])
+    })
+
+    // Pinned 1, 2, 3; pinned 1's branch: 4 with child 5, then 6; plain 7
+    const BRANCH = [
+      { id: 1, pinned: true },
+      { id: 2, pinned: true },
+      { id: 3, pinned: true },
+      { id: 4, parentId: 1 },
+      { id: 5, parentId: 4 },
+      { id: 6, parentId: 1 },
+      { id: 7 },
+    ]
+
+    test('a grandchild dropped on the edge of a branch row is un-nested right there', async () => {
+      const { panel } = setup(position, BRANCH)
+      expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4, 5, 6] })
+      dragTab(5)
+      const e = overBarRow(6, 0.9)
+      DnD.onDragEnter(e)
+      DnD.onDragMove(e)
+      expect(DnD.reactive.dstBarEdge).toBe('after')
+
+      await dropInBar(e)
+      const grand = Tabs.byId[5] as Tab
+      expect(grand.pinned).toBe(false)
+      expect(browser.tabs.update).not.toHaveBeenCalledWith(
+        5,
+        expect.objectContaining({ pinned: true })
+      )
+      expect(grand.parentId).toBe(1)
+      expect(grand.lvl).toBe(0)
+      expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 3, 4, 6, 5, 7])
+      expect(browser.tabs.move).toHaveBeenCalledWith([5], { windowId: Windows.id, index: 5 })
+      expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4, 6, 5] })
+    })
+
+    test.each([
+      [0.1, [1, 6, 2, 3, 4, 5, 7], 1],
+      [0.9, [1, 2, 6, 3, 4, 5, 7], 2],
+    ])(
+      'a branch row dropped at %s of a pinned tab is pinned right there',
+      async (at, order, index) => {
+        const { panel } = setup(position, BRANCH)
+        dragTab(6)
+        const e = overTab(2, at, true)
+        DnD.onDragEnter(e)
+        DnD.onDragMove(e)
+
+        await dropInBar(e)
+        const tab = Tabs.byId[6] as Tab
+        expect(tab.pinned).toBe(true)
+        expect(tab.parentId).toBe(D.NOID)
+        expect(Tabs.list.map(t => t.id)).toStrictEqual(order)
+        expect(browser.tabs.move).toHaveBeenCalledWith([6], { windowId: Windows.id, index })
+        expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4, 5] })
+      }
+    )
+
+    test('a drop on the bar below its rows still pins the tab last', async () => {
+      setup(position, BRANCH)
+      dragTab(7)
+      const bar = document.createElement('div')
+      bar.setAttribute('data-dnd-type', 'pinned-bar')
+      bar.setAttribute('data-dnd-id', 'p1')
+      const e = { ...NO_KEYS, target: bar, clientX: 1, clientY: 1 } as unknown as DragEvent
+      DnD.onDragEnter(e)
+
+      await dropInBar(e)
+      expect(Tabs.byId[7]?.pinned).toBe(true)
+      expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 3, 7, 4, 5, 6])
     })
   })
 })

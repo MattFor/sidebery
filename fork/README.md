@@ -14,7 +14,9 @@ pinned branch with its toggle, the collapse menu item, shortcuts, or the fold do
 the middle of a pinned tab to put it under that tab; a drop on its edge still pins the tab beside it.
 When pinned tabs show as a list with titles, a pinned tab's branch is drawn under it there, indented.
 In that list a pinned tab can go under another pinned tab the same way: dropped on its middle, it
-becomes a normal tab in that branch and keeps its own children.
+becomes a normal tab in that branch and keeps its own children. A tab dragged out of a branch lands
+where it is dropped: beside a branch row it stays in that branch, on the edge of a pinned tab it is
+pinned there. The list's rows fade in and slide as the tab list's rows do.
 
 ## Usage
 

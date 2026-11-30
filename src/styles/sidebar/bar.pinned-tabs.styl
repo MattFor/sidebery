@@ -93,6 +93,8 @@
 // -
 .PinnedTabsBar .tab-wrapper
   position: relative
+  // A row turning from a branch row into a pinned tab or back keeps the indent animation of .Tab
+  transition: padding var(--d-fast)
   &:before
     content: ''
     position: absolute
@@ -154,6 +156,7 @@
   position: relative
   width: 100%
   padding-left: var(--tabs-indent)
+  transition: padding var(--d-fast)
   &:after
     content: ''
     position: absolute

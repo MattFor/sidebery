@@ -547,6 +547,15 @@ function withPinnedBranch(dragged: T.DragItem[]): T.DragItem[] {
   return out
 }
 
+/**
+ * A drop that reaches the pinned tabs bar pins the tab where the bar's rows set it,
+ * unless a branch row took it: that tab stays a normal tab there.
+ */
+export function onPinnedBarDrop(): void {
+  reactive.dstType = E.DropType.Tabs
+  if (!reactive.dstInPinned && reactive.dstBarRowId === D.NOID) reactive.dstPin = true
+}
+
 /** Whether the event comes from a row drawn in the pinned tabs bar */
 function inPinnedBar(e: DragEvent): boolean {
   return !!(e.target as HTMLElement).closest?.('.PinnedTabsBar')
