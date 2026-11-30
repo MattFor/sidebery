@@ -148,6 +148,8 @@ export interface TabsPanel extends PanelCommonProps, TabsPanelConfig {
 export interface TabsPanelReactiveProps extends PanelCommonReactiveProps {
   visibleTabIds: ID[]
   pinnedTabIds: ID[]
+  /** Pinned tab id -> visible rows of its branch, drawn under it in the pinned list */
+  pinnedBranches: Record<ID, ID[]>
   badge: boolean
   stickyTabIdsTop: ID[]
   stickyTabIdsBottom: ID[]

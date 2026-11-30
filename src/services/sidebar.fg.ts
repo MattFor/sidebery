@@ -513,18 +513,41 @@ export function recalcVisibleTabs(panelId?: ID) {
   }
 }
 
+/** Whether the pinned tabs list draws the branches of pinned tabs under them */
+export function pinnedBranchesInBar(): boolean {
+  const pos = Settings.state.pinnedTabsPosition
+  return (
+    Settings.state.tabsTree && Settings.state.pinnedTabsList && (pos === 'panel' || pos === 'top')
+  )
+}
+
+/** The pinned tab whose branch holds this tab */
+export function getPinnedRoot(tab: T.Tab): T.Tab | undefined {
+  let parent = Tabs.byId[tab.parentId]
+  for (let guard = Tabs.list.length; parent && !parent.pinned && guard--;) {
+    parent = Tabs.byId[parent.parentId]
+  }
+  return parent?.pinned ? parent : undefined
+}
+
 function recalcVisibleTabsInPanel(panelId: ID) {
   const panel = panelsById[panelId]
   if (!Utils.isTabsPanel(panel)) return
 
+  const pinnedBranches: Record<ID, ID[]> = {}
   if (panel.filteredTabs) panel.reactive.visibleTabIds = panel.filteredTabs.map(t => t.id)
   else {
+    const inBar = pinnedBranchesInBar()
     const visibleTabIds = []
     for (const tab of panel.tabs) {
-      if (!tab.invisible) visibleTabIds.push(tab.id)
+      if (tab.invisible) continue
+      const root = inBar ? getPinnedRoot(tab) : undefined
+      if (root) (pinnedBranches[root.id] ??= []).push(tab.id)
+      else visibleTabIds.push(tab.id)
     }
     panel.reactive.visibleTabIds = visibleTabIds
   }
+  panel.reactive.pinnedBranches = pinnedBranches
 
   if (activePanelId === panelId) requestAnimationFrame(() => Tabs.calcStickyTabs(panel))
 }
@@ -535,6 +558,8 @@ export function addToVisibleTabs(panelId: ID, tab: T.Tab) {
 
   // Trigger search, which will update visibleTabIds list
   if (panel.filteredTabs) return Search.search(undefined)
+
+  if (pinnedBranchesInBar() && getPinnedRoot(tab)) return recalcVisibleTabsInPanel(panelId)
 
   if (tab.index === panel.endTabIndex) {
     panel.reactive.visibleTabIds.push(tab.id)
@@ -561,6 +586,7 @@ export function removeFromVisibleTabs(panelId: ID, tabId: ID) {
   const visibleTabIds = panel.reactive.visibleTabIds
   const index = visibleTabIds.indexOf(tabId)
   if (index !== -1) visibleTabIds.splice(index, 1)
+  else if (pinnedBranchesInBar()) return recalcVisibleTabsInPanel(panelId)
 
   if (activePanelId === panelId) requestAnimationFrame(() => Tabs.calcStickyTabs(panel))
 }

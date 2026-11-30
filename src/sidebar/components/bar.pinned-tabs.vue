@@ -7,12 +7,17 @@
   :data-dnd-id="panel?.id ?? NOID"
   @wheel="onWheel"
   @drop="onDrop")
-  .tab-wrapper(
-    v-for="id in pinnedTabs"
-    :key="id"
-    :data-targeted="DnD.reactive.dstPin && dropId === id"
-    :data-drop-inside="DnD.reactive.dstInPinned && DnD.reactive.dstParentId === id")
-    Tab(:tabId="id")
+  template(v-for="id in pinnedTabs" :key="id")
+    .tab-wrapper(
+      :data-targeted="DnD.reactive.dstPin && dropId === id"
+      :data-drop-inside="DnD.reactive.dstInPinned && DnD.reactive.dstParentId === id")
+      Tab(:tabId="id")
+    .branch-tab(
+      v-for="childId in branches[id]"
+      :key="childId"
+      :data-drop-edge="DnD.reactive.dstBarRowId === childId ? DnD.reactive.dstBarEdge : ''"
+      :data-drop-inside="DnD.reactive.dstInPinned && DnD.reactive.dstParentId === childId")
+      Tab(:tabId="childId")
 </template>
 
 <script lang="ts" setup>
@@ -20,16 +25,23 @@ import { computed } from 'vue'
 import type * as T from 'src/types'
 import * as E from 'src/enums'
 import * as Settings from 'src/services/settings'
+import * as Sidebar from 'src/services/sidebar.fg'
 import * as Tabs from 'src/services/tabs.fg'
 import * as Mouse from 'src/services/mouse.fg'
 import * as DnD from 'src/services/drag-and-drop.fg'
 import Tab from './tab.vue'
 import { NOID } from 'src/defaults'
+import * as Utils from 'src/utils'
 
 const props = defineProps<{ panel?: T.TabsPanel }>()
 const pinnedTabs = computed(() => {
   if (props.panel) return props.panel.reactive.pinnedTabIds
   else return Tabs.reactive.pinnedIds
+})
+// The top bar shows the branches the active panel holds
+const branches = computed<Record<ID, ID[]>>(() => {
+  const panel = props.panel ?? Sidebar.panelsById[Sidebar.reactive.activePanelId]
+  return Utils.isTabsPanel(panel) ? panel.reactive.pinnedBranches : {}
 })
 const dropId = computed(() => {
   const tab = Tabs.list[DnD.reactive.dstIndex]

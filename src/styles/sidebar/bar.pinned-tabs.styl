@@ -143,8 +143,34 @@
     top: auto
     bottom: 0
 
+// A pinned tab's branch, drawn under it in the list
+.PinnedTabsBar .branch-tab
+  position: relative
+  width: 100%
+  padding-left: var(--tabs-indent)
+  &:after
+    content: ''
+    position: absolute
+    display: none
+    left: var(--tabs-indent)
+    width: calc(100% - var(--tabs-indent))
+    height: 2px
+    z-index: 2000
+    background-color: var(--s-accent, var(--frame-el-overlay-selected-border))
+    pointer-events: none
+  &[data-drop-edge="before"]:after
+    display: block
+    top: 0
+  &[data-drop-edge="after"]:after
+    display: block
+    bottom: 0
+#root[data-drag="true"] .PinnedTabsBar[data-dnd-end="true"] .branch-tab:last-child:after
+  display: block
+  bottom: 0
+
 // Dropping onto the middle of a pinned tab nests the tab under it
 #root[data-drag="true"] .PinnedTabsBar .tab-wrapper[data-drop-inside="true"]:after
+#root[data-drag="true"] .PinnedTabsBar .branch-tab[data-drop-inside="true"]:after
   display: block
   top: 0
   left: 0

@@ -46,6 +46,8 @@ export interface DragAndDropState {
   dstPin: boolean
   dstInPinned: boolean
   dstPanelId: ID
+  dstBarRowId: ID
+  dstBarEdge: '' | 'before' | 'after'
 
   dragTooltipTitle: string
   dragTooltipInfo: string
@@ -64,6 +66,8 @@ export let reactive: DragAndDropState = {
   dstPanelId: D.NOID,
   dstPin: false,
   dstInPinned: false,
+  dstBarRowId: D.NOID,
+  dstBarEdge: '',
   dragTooltipTitle: '',
   dragTooltipInfo: '',
 }
@@ -212,6 +216,7 @@ export function reset(): void {
   reactive.dstPanelId = D.NOID
   reactive.dstPin = false
   reactive.dstInPinned = false
+  reactive.dstBarRowId = D.NOID
   reactive.dstParentId = D.NOID
 
   reactive.isStarted = isStarted = false
@@ -476,6 +481,7 @@ function setPinnedTabDst(e: DragEvent, tab: T.Tab): void {
     !items.some(i => Tabs.byId[i.id]?.pinned)
   const rect = (e.target as HTMLElement).getBoundingClientRect()
   const where = getPinnedDropPos(rect, e.clientX, e.clientY, vertical, nest)
+  if (!tab.pinned) return setBranchRowDst(tab, where)
 
   reactive.dstType = E.DropType.Tabs
   reactive.dstInPinned = where === 'inside'
@@ -488,6 +494,37 @@ function setPinnedTabDst(e: DragEvent, tab: T.Tab): void {
   const actPanel = Sidebar.panelsById[Sidebar.activePanelId]
   if (position === 'panel') reactive.dstPanelId = tab.panelId
   else reactive.dstPanelId = Utils.isTabsPanel(actPanel) ? actPanel.id : srcPanelId
+}
+
+/**
+ * A row of a pinned tab's branch, drawn in the pinned list: the middle nests under it,
+ * the edges put the tab beside it, or first under it when it is expanded.
+ */
+function setBranchRowDst(tab: T.Tab, where: 'before' | 'inside' | 'after'): void {
+  reactive.dstType = E.DropType.Tabs
+  reactive.dstPin = false
+  reactive.dstInPinned = where === 'inside'
+  reactive.dstPanelId = tab.panelId
+  reactive.dstBarRowId = where === 'inside' ? D.NOID : tab.id
+  reactive.dstBarEdge = where === 'inside' ? '' : where
+  if (where === 'inside') {
+    reactive.dstIndex = tab.index
+    reactive.dstParentId = tab.id
+  } else if (where === 'before') {
+    reactive.dstIndex = tab.index
+    reactive.dstParentId = tab.parentId
+  } else if (tab.isParent && !tab.folded) {
+    reactive.dstIndex = tab.index + 1
+    reactive.dstParentId = tab.id
+  } else {
+    reactive.dstIndex = tab.index + (Tabs.getBranchLen(tab.id) ?? 0) + 1
+    reactive.dstParentId = tab.parentId
+  }
+}
+
+/** Whether the event comes from a row drawn in the pinned tabs bar */
+function inPinnedBar(e: DragEvent): boolean {
+  return !!(e.target as HTMLElement).closest?.('.PinnedTabsBar')
 }
 
 function isNativeTabs(event: DragEvent): boolean {
@@ -584,6 +621,7 @@ export function onDragEnter(e: DragEvent): void {
     DnD.reactive.dstInPinned = false
     DnD.reactive.dstParentId = D.NOID
   }
+  DnD.reactive.dstBarRowId = D.NOID
 
   DnD.reactive.pointerHover = false
 
@@ -725,7 +763,7 @@ export function onDragEnter(e: DragEvent): void {
     if (!tab) return
     DnD.reactive.dstType = E.DropType.Tabs
     DnD.reactive.dstPin = tab.pinned
-    if (tab.pinned) setPinnedTabDst(e, tab)
+    if (tab.pinned || inPinnedBar(e)) setPinnedTabDst(e, tab)
     else DnD.reactive.dstPanelId = tab.panelId
 
     if (Settings.state.dndTabAct && tab.pinned) {
@@ -838,11 +876,11 @@ const path: T.ItemBounds[] = []
 export function onDragMove(e: DragEvent): void {
   if (!isStarted) return
 
-  // Pinned tabs lie outside the panel's drop area (its pointer hides there): they set their own target
+  // The pinned bar lies outside the panel's drop area (its pointer hides there): its rows set their own target
   const target = e.target as HTMLElement
   if (target.getAttribute?.('data-dnd-type') === 'tab') {
     const tab = Tabs.byId[target.getAttribute('data-dnd-id') ?? D.NOID]
-    if (tab?.pinned) setPinnedTabDst(e, tab)
+    if (tab && (tab.pinned || inPinnedBar(e))) setPinnedTabDst(e, tab)
   }
 
   if (!pointerEl) return

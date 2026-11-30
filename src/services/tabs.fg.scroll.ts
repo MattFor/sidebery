@@ -26,6 +26,8 @@ export function scrollToTab(id: ID, smooth?: boolean): void {
   const elId = 'tab' + id.toString()
   const el = document.getElementById(elId)
   if (!el) return Logs.warn('Tabs.scrollToTab: Cannot find tab element')
+  // Rows of a pinned tab's branch stay in view with the pinned bar
+  if (el.closest('.PinnedTabsBar')) return
 
   const pH = panel.scrollEl.offsetHeight
   const pS = panel.scrollEl.scrollTop
@@ -59,7 +61,12 @@ export function calcStickyTabs(panel: TabsPanel): void {
   }
 
   const activeTab = Tabs.byId[Tabs.activeId]
-  if (!activeTab || activeTab.pinned || activeTab.panelId !== panel.id) {
+  if (
+    !activeTab ||
+    activeTab.pinned ||
+    activeTab.panelId !== panel.id ||
+    activeTab.el?.closest('.PinnedTabsBar')
+  ) {
     return resetStickyTabs(panel)
   }
 

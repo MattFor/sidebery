@@ -109,7 +109,10 @@ export function updateSettings(settings?: SettingsState | null): void {
   const fontSize = prev.fontSize !== next.fontSize
   const fontFamily = prev.fontFamily !== next.fontFamily
   const updateSidebarTitleChanged = prev.updateSidebarTitle !== next.updateSidebarTitle
-  const pinnedTabsPositionChanged = prev.pinnedTabsPosition !== next.pinnedTabsPosition
+  // The pinned list may draw pinned branches: both move rows between it and the panel
+  const pinnedTabsPositionChanged =
+    prev.pinnedTabsPosition !== next.pinnedTabsPosition ||
+    prev.pinnedTabsList !== next.pinnedTabsList
   const colorizeTabsChanged = prev.colorizeTabs !== next.colorizeTabs
   const colorizeTabsSrcChanged = prev.colorizeTabsSrc !== next.colorizeTabsSrc
   const colorizeTabsBranchesChanged = prev.colorizeTabsBranches !== next.colorizeTabsBranches

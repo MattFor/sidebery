@@ -239,4 +239,72 @@ describe('Dropping tabs onto pinned tabs', () => {
     expect(tab.parentId).toBe(D.NOID)
     expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 3, 4, 5])
   })
+
+  // Pinned tabs as a list with titles: a pinned tab's branch is drawn under it there
+  describe.each(['panel', 'top'] as const)('%s list', position => {
+    beforeEach(() => {
+      Settings.state.pinnedTabsList = true
+    })
+
+    // As overTab, for a row drawn in the pinned bar
+    function overBarRow(tabId: ID, at: number) {
+      const e = overTab(tabId, at, true)
+      const bar = document.createElement('div')
+      bar.className = 'PinnedTabsBar'
+      bar.append(e.target as HTMLElement)
+      return e
+    }
+
+    test('the branch leaves the panel list and is drawn under its pinned tab', async () => {
+      const { panel, pin, tab } = setup(position)
+      expect(panel.reactive.visibleTabIds).toStrictEqual([3, 5])
+      expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4] })
+
+      dragTab(tab.id)
+      const e = overTab(pin.id, 0.5, true)
+      DnD.onDragEnter(e)
+      await DnD.onDrop(e)
+      expect(tab.parentId).toBe(pin.id)
+      expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [5, 4] })
+      expect(panel.reactive.visibleTabIds).toStrictEqual([3])
+
+      Tabs.foldTabsBranch(pin.id)
+      expect(panel.reactive.pinnedBranches).toStrictEqual({})
+      expect(panel.reactive.visibleTabIds).toStrictEqual([3])
+    })
+
+    test('the middle of a branch row nests the tab under that row', async () => {
+      const { panel, child, tab } = setup(position)
+      dragTab(tab.id)
+      const e = overBarRow(child.id, 0.5)
+      DnD.onDragEnter(e)
+      DnD.onDragMove(e)
+      expect(DnD.reactive.dstInPinned).toBe(true)
+      expect(DnD.reactive.dstParentId).toBe(child.id)
+
+      await DnD.onDrop(e)
+      expect(tab.parentId).toBe(child.id)
+      expect(tab.lvl).toBe(1)
+      expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4, 5] })
+    })
+
+    test('the edge of a branch row puts the tab beside it', async () => {
+      const { panel, pin, child, tab } = setup(position)
+      dragTab(tab.id)
+      const e = overBarRow(child.id, 0.1)
+      DnD.onDragEnter(e)
+      DnD.onDragMove(e)
+      expect(DnD.reactive.dstInPinned).toBe(false)
+      expect(DnD.reactive.dstPin).toBe(false)
+      expect(DnD.reactive.dstBarRowId).toBe(child.id)
+      expect(DnD.reactive.dstBarEdge).toBe('before')
+
+      await DnD.onDrop(e)
+      expect(tab.pinned).toBe(false)
+      expect(tab.parentId).toBe(pin.id)
+      expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 3, 5, 4])
+      expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [5, 4] })
+      expect(panel.reactive.visibleTabIds).toStrictEqual([3])
+    })
+  })
 })

@@ -12,6 +12,7 @@ Pinned tabs can also act as foldable tree parents when tabs tree is enabled and 
 is off. Tabs opened from a pinned tab attach under it and persist their fold state. Fold or expand a
 pinned branch with its toggle, the collapse menu item, shortcuts, or the fold door. Drag a tab onto
 the middle of a pinned tab to put it under that tab; a drop on its edge still pins the tab beside it.
+When pinned tabs show as a list with titles, a pinned tab's branch is drawn under it there, indented.
 
 ## Usage
 
