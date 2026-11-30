@@ -22,8 +22,15 @@
   grid-gap: var(--tabs-margin)
   padding: 0 var(--tabs-margin) var(--tabs-margin)
 
+// A long list scrolls instead of pushing the tabs out of the panel
 #root[data-pinned-tabs-position="panel"][data-pinned-tabs-list="true"] .PinnedTabsBar
-  padding: 0 0 calc(var(--tabs-margin) + 9px)
+#root[data-pinned-tabs-position="top"][data-pinned-tabs-list="true"] .PinnedTabsBar
+  flex-shrink: 0
+  max-height: 80%
+  overflow-x: hidden
+  overflow-y: auto
+  scrollbar-width: thin
+  padding: 0 0 calc(var(--tabs-margin) + 4px)
   grid-gap: 0
 
 // Left/Right
@@ -58,10 +65,6 @@
   grid-gap: var(--tabs-margin)
   padding: 0 var(--tabs-margin) var(--tabs-margin)
 
-#root[data-pinned-tabs-position="top"][data-pinned-tabs-list="true"] .PinnedTabsBar
-  padding: 0 0 calc(var(--tabs-margin) + 9px)
-  grid-gap: 0
-
 // ---
 // -- Separator
 // -
@@ -76,11 +79,14 @@
   opacity: var(--sep-opacity)
   background-image: linear-gradient(90deg, transparent, var(--frame-fg) 10%, var(--frame-fg) 90%, transparent)
 
+// In the flow, so it ends the list when the list scrolls
 #root[data-pinned-tabs-position="panel"][data-pinned-tabs-list="true"] .PinnedTabsBar:after
-  display: block
-
 #root[data-pinned-tabs-position="top"][data-pinned-tabs-list="true"] .PinnedTabsBar:after
   display: block
+  position: relative
+  bottom: auto
+  flex-shrink: 0
+  margin-top: 4px
 
 // ---
 // -- Tab wrapper

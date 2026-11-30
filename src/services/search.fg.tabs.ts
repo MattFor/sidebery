@@ -38,6 +38,8 @@ export function onTabsSearch(activePanel: Panel): void {
       activePanel.filteredTabs = filtered
       activePanel.reactive.filteredLen = activePanel.filteredTabs.length
       activePanel.reactive.visibleTabIds = filteredIds
+      // Results are a flat list: no branch rows under pinned tabs
+      activePanel.reactive.pinnedBranches = {}
     } else {
       activePanel.filteredTabs = undefined
       activePanel.reactive.filteredLen = undefined
