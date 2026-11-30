@@ -1,0 +1,642 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { PanelType } from 'src/enums'
+import * as D from 'src/defaults'
+import * as Tabs from 'src/services/tabs.fg'
+import * as Sidebar from 'src/services/sidebar.fg'
+import * as Settings from 'src/services/settings'
+import * as Selection from 'src/services/selection.fg'
+import * as Windows from 'src/services/windows.fg'
+import * as Keybindings from 'src/services/keybindings.fg'
+import { tabsMenuOptions } from 'src/services/menu.fg.options.tabs'
+import { setupExternalFolds } from 'src/services/folds.external.fg'
+import { addMTab, resetMTabs, setDefaultMTabPanel } from 'src/defaults/mocks.tabs.fg'
+import { addMPanel, resetMSidebar } from 'src/defaults/mocks.sidebar.fg'
+
+describe('Pinned tabs tree folding', () => {
+  let setTabValueMock: ReturnType<typeof vi.fn>
+  let tabsUpdateMock: ReturnType<typeof vi.fn>
+  let tabsHideMock: ReturnType<typeof vi.fn>
+  let tabsShowMock: ReturnType<typeof vi.fn>
+  let moveInSuccessionMock: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    Settings.resetSettings()
+    Settings.state.tabsTree = true
+    Settings.state.pinnedTabsPosition = 'panel'
+
+    setTabValueMock = vi.fn(() => Promise.resolve())
+    tabsUpdateMock = vi.fn(() => Promise.resolve({}))
+    tabsHideMock = vi.fn(() => Promise.resolve())
+    tabsShowMock = vi.fn(() => Promise.resolve())
+    moveInSuccessionMock = vi.fn(() => Promise.resolve())
+    ;(browser as any).sessions = { setTabValue: setTabValueMock }
+    ;(browser.tabs as any).update = tabsUpdateMock
+    ;(browser.tabs as any).hide = tabsHideMock
+    ;(browser.tabs as any).show = tabsShowMock
+    ;(browser.tabs as any).moveInSuccession = moveInSuccessionMock
+  })
+
+  afterEach(() => {
+    Tabs.cancelCachingTabsData()
+    Tabs.cancelSavingTabData()
+    Tabs.setReady(false)
+    Tabs.setPinned([])
+    Tabs.reactive.pinnedIds = []
+    resetMTabs()
+    resetMSidebar()
+    Selection.resetSelection()
+    Windows.setCurrentId(D.NOID)
+    Settings.resetSettings()
+  })
+
+  function setupPanel(id = 'p1') {
+    const panel = addMPanel({ type: PanelType.tabs, id })
+    if (!panel || panel.type !== PanelType.tabs) throw new Error('expected tabs panel')
+    Sidebar.reactive.nav = [...Sidebar.nav]
+    setDefaultMTabPanel(id)
+    Sidebar.setActivePanelId(id)
+    return panel
+  }
+
+  test('updateTabsTree keeps pinned parent and links children without corrupting siblings', () => {
+    const panel = setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true })
+    const p2 = addMTab({ id: 2, pinned: true })
+    const n1 = addMTab({ id: 3 })
+    const c1 = addMTab({ id: 4, parentId: 1 })
+    const c1a = addMTab({ id: 5, parentId: 4 })
+    const c2 = addMTab({ id: 6, parentId: 2 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+
+    expect(p1.isParent).toBe(true)
+    expect(p1.reactive.isParent).toBe(true)
+    expect(p2.isParent).toBe(true)
+    expect(p2.reactive.isParent).toBe(true)
+
+    expect(n1.parentId).toBe(-1)
+    expect(n1.lvl).toBe(0)
+    expect(c1.parentId).toBe(1)
+    expect(c1.lvl).toBe(0)
+    expect(c1.isParent).toBe(true)
+    expect(c1a.parentId).toBe(4)
+    expect(c1a.lvl).toBe(1)
+    expect(c2.parentId).toBe(2)
+    expect(c2.lvl).toBe(0)
+
+    expect(Tabs.getBranch(p1, false).map(t => t.id)).toStrictEqual([4, 5])
+    expect(Tabs.getBranch(p2, false).map(t => t.id)).toStrictEqual([6])
+    expect(Tabs.getBranch(n1, false).map(t => t.id)).toStrictEqual([])
+    expect(Tabs.getBranchLen(p1.id)).toBe(2)
+    expect(Tabs.getBranchLen(p2.id)).toBe(1)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([3, 4, 5, 6])
+  })
+
+  test('foldTabsBranch hides pinned descendants in panel and expTabsBranch shows them again', () => {
+    const panel = setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true })
+    const p2 = addMTab({ id: 2, pinned: true })
+    const n1 = addMTab({ id: 3 })
+    const c1 = addMTab({ id: 4, parentId: 1 })
+    const c1a = addMTab({ id: 5, parentId: 4, active: true })
+    const c2 = addMTab({ id: 6, parentId: 2 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+
+    Tabs.foldTabsBranch(p1.id)
+
+    expect(p1.folded).toBe(true)
+    expect(p1.reactive.folded).toBe(true)
+    expect(p1.reactive.branchLen).toBe(2)
+    expect(c1.invisible).toBe(true)
+    expect(c1a.invisible).toBe(true)
+    expect(n1.invisible).toBe(false)
+    expect(c2.invisible).toBe(false)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([3, 6])
+    // Active descendant switches focus back to the pinned parent
+    expect(tabsUpdateMock).toHaveBeenCalledWith(p1.id, { active: true })
+    // Fold state is saved to session storage
+    expect(setTabValueMock).toHaveBeenCalledWith(
+      p1.id,
+      'data',
+      expect.objectContaining({ id: p1.id, folded: true })
+    )
+
+    Tabs.expTabsBranch(p1.id)
+
+    expect(p1.folded).toBe(false)
+    expect(p1.reactive.folded).toBe(false)
+    expect(c1.invisible).toBe(false)
+    expect(c1a.invisible).toBe(false)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([3, 4, 5, 6])
+    expect(setTabValueMock).toHaveBeenLastCalledWith(
+      p1.id,
+      'data',
+      expect.objectContaining({ id: p1.id, folded: false })
+    )
+  })
+
+  test('expTabsBranch preserves nested folded sub-branches under a pinned parent', () => {
+    const panel = setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true })
+    const c1 = addMTab({ id: 2, parentId: 1 })
+    const c1a = addMTab({ id: 3, parentId: 2 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+
+    Tabs.foldTabsBranch(c1.id)
+    expect(c1.folded).toBe(true)
+    expect(c1a.invisible).toBe(true)
+
+    Tabs.foldTabsBranch(p1.id)
+    expect(p1.folded).toBe(true)
+    expect(p1.reactive.branchLen).toBe(2)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([])
+
+    Tabs.expTabsBranch(p1.id)
+    expect(p1.folded).toBe(false)
+    expect(c1.invisible).toBe(false)
+    expect(c1.folded).toBe(true)
+    expect(c1a.invisible).toBe(true)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([2])
+  })
+
+  test('foldTabsBranch never calls browser.tabs.hide on a pinned parent', () => {
+    Settings.state.hideFoldedTabs = true
+    Settings.state.hideFoldedParent = 'any'
+    setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true })
+    addMTab({ id: 2, parentId: 1 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+
+    Tabs.foldTabsBranch(p1.id)
+    expect(tabsHideMock).toHaveBeenCalledTimes(1)
+    expect(tabsHideMock).toHaveBeenCalledWith([2])
+
+    Tabs.expTabsBranch(p1.id)
+    expect(tabsShowMock).toHaveBeenCalledTimes(1)
+    expect(tabsShowMock).toHaveBeenCalledWith([2])
+  })
+
+  test('restored folded state on a pinned parent survives updateTabsTree and clears if childless', () => {
+    const panel = setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true, folded: true })
+    const p2 = addMTab({ id: 2, pinned: true, folded: true })
+    const c1 = addMTab({ id: 3, parentId: 1 })
+    const c1a = addMTab({ id: 4, parentId: 3 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+
+    expect(p1.isParent).toBe(true)
+    expect(p1.folded).toBe(true)
+    expect(p1.reactive.folded).toBe(true)
+    expect(p1.reactive.branchLen).toBe(2)
+    expect(c1.invisible).toBe(true)
+    expect(c1a.invisible).toBe(true)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([])
+
+    // Pinned tab without children has stale folded flag cleared
+    expect(p2.isParent).toBe(false)
+    expect(p2.folded).toBe(false)
+    expect(p2.reactive.folded).toBe(false)
+    expect(p2.reactive.branchLen).toBe(0)
+  })
+
+  test('toggleBranch toggles pinned parent from itself or from a child, and ignores childless pins', () => {
+    const panel = setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true })
+    const p2 = addMTab({ id: 2, pinned: true })
+    const c1 = addMTab({ id: 3, parentId: 1 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+
+    // Childless pinned tab cannot be folded
+    Tabs.toggleBranch(p2.id)
+    expect(p2.folded).toBe(false)
+
+    // Toggle via pinned parent id
+    Tabs.toggleBranch(p1.id)
+    expect(p1.folded).toBe(true)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([])
+
+    // Toggle via child id resolves to parent and expands it
+    Tabs.toggleBranch(c1.id)
+    expect(p1.folded).toBe(false)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([3])
+  })
+
+  test('autoFoldTabs does not fold a pinned parent or its own children during expand', () => {
+    Settings.state.autoFoldTabs = true
+    setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true })
+    const p2 = addMTab({ id: 2, pinned: true })
+    const c1 = addMTab({ id: 3, parentId: 1 })
+    const c1a = addMTab({ id: 4, parentId: 3 })
+    const c2 = addMTab({ id: 5, parentId: 2 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+
+    Tabs.foldTabsBranch(p1.id)
+    Tabs.expTabsBranch(p1.id)
+
+    expect(p1.folded).toBe(false)
+    expect(c1.folded).toBe(false)
+    expect(c1.invisible).toBe(false)
+    expect(c1a.invisible).toBe(false)
+    // Sibling pinned branch p2 is auto-folded
+    expect(p2.folded).toBe(true)
+    expect(c2.invisible).toBe(true)
+
+    // Expanding nested child c1 must not auto-fold its own pinned parent p1
+    Tabs.foldTabsBranch(c1.id)
+    Tabs.expTabsBranch(c1.id)
+    expect(p1.folded).toBe(false)
+    expect(c1.folded).toBe(false)
+    expect(c1.invisible).toBe(false)
+    expect(c1a.invisible).toBe(false)
+  })
+
+  test('global pinnedTabsPosition allows folding children in another panel', () => {
+    Settings.state.pinnedTabsPosition = 'top'
+    const p1Panel = setupPanel('p1')
+    const p2Panel = addMPanel({ type: PanelType.tabs, id: 'p2' })
+    if (!p2Panel || p2Panel.type !== PanelType.tabs) throw new Error('expected tabs panel')
+
+    const pin = addMTab({ id: 1, pinned: true, panelId: p1Panel.id })
+    const n1 = addMTab({ id: 2, panelId: p1Panel.id })
+    const c1 = addMTab({ id: 3, panelId: p2Panel.id, parentId: 1 })
+    const c1a = addMTab({ id: 4, panelId: p2Panel.id, parentId: 3 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+
+    expect(pin.isParent).toBe(true)
+    expect(p2Panel.reactive.visibleTabIds).toStrictEqual([3, 4])
+
+    Tabs.foldTabsBranch(pin.id)
+    expect(pin.folded).toBe(true)
+    expect(pin.reactive.branchLen).toBe(2)
+    expect(p1Panel.reactive.visibleTabIds).toStrictEqual([2])
+    expect(p2Panel.reactive.visibleTabIds).toStrictEqual([])
+
+    Tabs.expTabsBranch(pin.id)
+    expect(pin.folded).toBe(false)
+    expect(p2Panel.reactive.visibleTabIds).toStrictEqual([3, 4])
+
+    // Switching back to per-panel pinned tabs detaches cross-panel children
+    Tabs.foldTabsBranch(pin.id)
+    Settings.state.pinnedTabsPosition = 'panel'
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+
+    expect(pin.isParent).toBe(false)
+    expect(pin.folded).toBe(false)
+    expect(c1.parentId).toBe(-1)
+    expect(c1.invisible).toBe(false)
+    expect(c1a.invisible).toBe(false)
+    expect(p2Panel.reactive.visibleTabIds).toStrictEqual([3, 4])
+  })
+
+  test('getParentForNewTab attaches new tab to pinned opener unless pinnedAutoGroup is enabled', () => {
+    const panel = setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true })
+
+    expect(Tabs.getParentForNewTab(panel, { openerTabId: p1.id })).toBe(p1.id)
+
+    Settings.state.pinnedAutoGroup = true
+    expect(Tabs.getParentForNewTab(panel, { openerTabId: p1.id })).toBeUndefined()
+
+    Settings.state.pinnedAutoGroup = false
+    Settings.state.tabsTree = false
+    expect(Tabs.getParentForNewTab(panel, { openerTabId: p1.id })).toBeUndefined()
+  })
+
+  test('collapseInactiveBranches menu option folds inactive pinned branches and keeps active branch open', () => {
+    const panel = setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true })
+    const p2 = addMTab({ id: 2, pinned: true })
+    const c1 = addMTab({ id: 3, parentId: 1 })
+    const c2 = addMTab({ id: 4, parentId: 2, active: true })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+
+    Selection.selectNavItem(panel.id)
+    const opt = tabsMenuOptions.collapseInactiveBranches()
+    expect(opt).toBeDefined()
+    expect(Array.isArray(opt)).toBe(false)
+    if (!opt || Array.isArray(opt)) return
+    expect(opt.inactive).toBeFalsy()
+
+    opt.onClick?.()
+
+    expect(p1.folded).toBe(true)
+    expect(c1.invisible).toBe(true)
+    // p2 is the ancestor of active tab c2, so it stays expanded
+    expect(p2.folded).toBe(false)
+    expect(c2.invisible).toBe(false)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([4])
+  })
+
+  test('flattenTabs detaches children from a pinned parent and resets pinned parent flags', () => {
+    const panel = setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true })
+    const c1 = addMTab({ id: 2, parentId: 1 })
+    const c1a = addMTab({ id: 3, parentId: 2 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+
+    Tabs.foldTabsBranch(p1.id)
+    Tabs.flattenTabs([p1.id])
+
+    expect(p1.isParent).toBe(false)
+    expect(p1.folded).toBe(false)
+    expect(c1.parentId).toBe(-1)
+    expect(c1.invisible).toBe(false)
+    expect(c1a.parentId).toBe(-1)
+    expect(c1a.invisible).toBe(false)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([2, 3])
+  })
+
+  test('pinTabs preserves children under the pinned tab', () => {
+    setupPanel('p1')
+    const t1 = addMTab({ id: 1 })
+    const c1 = addMTab({ id: 2, parentId: 1 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+
+    Tabs.pinTabs([t1.id])
+    expect(c1.parentId).toBe(t1.id)
+    expect(tabsUpdateMock).toHaveBeenCalledWith(t1.id, { pinned: true })
+  })
+
+  test('external fold door reports and controls pinned parent folds', async () => {
+    let listener: ((msg: any) => Promise<unknown> | undefined) | undefined
+    ;(browser.runtime as any).onMessageExternal = {
+      addListener: (fn: (msg: any) => Promise<unknown> | undefined) => {
+        listener = fn
+      },
+    }
+
+    const panel = setupPanel('p1')
+    Windows.setCurrentId(10)
+    const p1 = addMTab({ id: 1, pinned: true })
+    const p2 = addMTab({ id: 2, pinned: true })
+    const c1 = addMTab({ id: 3, parentId: 1 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+    Tabs.setReady(true)
+
+    setupExternalFolds()
+    expect(listener).toBeDefined()
+    if (!listener) return
+
+    // Initially no folded branches
+    await expect(listener({ type: 'sidebery-folds', windowId: 10 })).resolves.toStrictEqual([])
+
+    // Fold pinned parent p1 through the fold door
+    await expect(listener({ type: 'sidebery-fold', tabId: p1.id, folded: true })).resolves.toBe(
+      true
+    )
+    expect(p1.folded).toBe(true)
+    expect(c1.invisible).toBe(true)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([])
+    await expect(listener({ type: 'sidebery-folds', windowId: 10 })).resolves.toStrictEqual([p1.id])
+
+    // Childless pinned tab p2 cannot be folded
+    await expect(listener({ type: 'sidebery-fold', tabId: p2.id, folded: true })).resolves.toBe(
+      false
+    )
+    expect(p2.folded).toBe(false)
+
+    // Expand pinned parent p1 through the fold door
+    await expect(listener({ type: 'sidebery-fold', tabId: p1.id, folded: false })).resolves.toBe(
+      true
+    )
+    expect(p1.folded).toBe(false)
+    expect(c1.invisible).toBe(false)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([3])
+    await expect(listener({ type: 'sidebery-folds', windowId: 10 })).resolves.toStrictEqual([])
+  })
+
+  test('keyboard shortcuts fold, expand, toggle, and outdent pinned branches', () => {
+    let onCmd: ((name: string) => void) | undefined
+    let onFocusChanged: ((winId: number) => void) | undefined
+    ;(browser.commands as any).onCommand = {
+      addListener: (fn: (name: string) => void) => (onCmd = fn),
+      removeListener: vi.fn(),
+    }
+    ;(browser.windows as any).onCreated = { addListener: vi.fn(), removeListener: vi.fn() }
+    ;(browser.windows as any).onRemoved = { addListener: vi.fn(), removeListener: vi.fn() }
+    ;(browser.windows as any).onFocusChanged = {
+      addListener: (fn: (winId: number) => void) => (onFocusChanged = fn),
+      removeListener: vi.fn(),
+    }
+
+    Windows.setCurrentId(10)
+    Windows.setupWindowsListeners()
+    onFocusChanged?.(10)
+    Keybindings.setupListeners()
+    for (const name of [
+      'fold_branch',
+      'expand_branch',
+      'toggle_branch',
+      'fold_inact_branches',
+      'tabs_outdent',
+    ]) {
+      Keybindings.reactive.byName[name] = { name, shortcut: '', error: '', focus: false }
+    }
+
+    const panel = setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true, active: true })
+    const p2 = addMTab({ id: 2, pinned: true })
+    const c1 = addMTab({ id: 3, parentId: 1 })
+    const c2 = addMTab({ id: 4, parentId: 2 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+
+    // fold_branch on active pinned parent p1
+    onCmd?.('fold_branch')
+    expect(p1.folded).toBe(true)
+    expect(c1.invisible).toBe(true)
+
+    // expand_branch on active pinned parent p1
+    onCmd?.('expand_branch')
+    expect(p1.folded).toBe(false)
+    expect(c1.invisible).toBe(false)
+
+    // fold_inact_branches folds inactive p2 while keeping active p1 expanded
+    onCmd?.('fold_inact_branches')
+    expect(p1.folded).toBe(false)
+    expect(p2.folded).toBe(true)
+    expect(c2.invisible).toBe(true)
+
+    // toggle_branch with selected pinned parent p2 expands it
+    Selection.selectTab(p2.id)
+    onCmd?.('toggle_branch')
+    expect(p2.folded).toBe(false)
+    expect(c2.invisible).toBe(false)
+    Selection.resetSelection()
+
+    // tabs_outdent on child c1 detaches it from pinned parent p1
+    Selection.selectTab(c1.id)
+    onCmd?.('tabs_outdent')
+    expect(c1.parentId).toBe(-1)
+    expect(p1.isParent).toBe(false)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([3, 4])
+
+    Keybindings.resetListeners()
+    Windows.resetWindowsListeners()
+  })
+
+  test('tab lifecycle handlers attach new children, clear on remove, and auto-expand safely', async () => {
+    const handlers: Record<string, (...args: any[]) => any> = {}
+    const makeEv = (name: string) => ({
+      addListener: (fn: (...args: any[]) => any) => (handlers[name] = fn),
+      removeListener: vi.fn(),
+    })
+    ;(browser.tabs as any).onCreated = makeEv('onCreated')
+    ;(browser.tabs as any).onUpdated = makeEv('onUpdated')
+    ;(browser.tabs as any).onRemoved = makeEv('onRemoved')
+    ;(browser.tabs as any).onMoved = makeEv('onMoved')
+    ;(browser.tabs as any).onDetached = makeEv('onDetached')
+    ;(browser.tabs as any).onAttached = makeEv('onAttached')
+    ;(browser.tabs as any).onActivated = makeEv('onActivated')
+
+    Windows.setCurrentId(10)
+    const panel = setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true, windowId: 10, url: 'https://example.com' })
+    const p2 = addMTab({ id: 2, pinned: true, windowId: 10, url: 'https://example.org' })
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+    Tabs.setReady(true)
+    Tabs.setupTabsListeners()
+
+    // Opening a new tab from pinned tab p1 makes p1 its parent even with p2 between them
+    await handlers.onCreated({
+      id: 3,
+      index: 2,
+      windowId: 10,
+      openerTabId: 1,
+      pinned: false,
+      active: false,
+      hidden: false,
+      highlighted: false,
+      incognito: false,
+      isInReaderMode: false,
+      lastAccessed: Date.now(),
+      cookieStoreId: 'firefox-default',
+      title: 'Child',
+      url: 'https://example.com/child',
+    })
+
+    const c1 = Tabs.byId[3]
+    expect(c1).toBeDefined()
+    expect(c1?.parentId).toBe(p1.id)
+    expect(c1?.lvl).toBe(0)
+    expect(p1.isParent).toBe(true)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([3])
+
+    // Fold p1, then verify autoExpandTabs does not re-expand when switching from child to parent
+    Settings.state.autoExpandTabs = true
+    Tabs.foldTabsBranch(p1.id)
+    expect(p1.folded).toBe(true)
+    handlers.onActivated({ windowId: 10, tabId: p1.id, previousTabId: 3 })
+    expect(p1.folded).toBe(true)
+
+    // Activating invisible child expands its folded pinned parent
+    handlers.onActivated({ windowId: 10, tabId: 3, previousTabId: p2.id })
+    expect(p1.folded).toBe(false)
+    expect(c1?.invisible).toBe(false)
+
+    // Removing the last child clears isParent/folded on pinned parent p1
+    Tabs.foldTabsBranch(p1.id)
+    handlers.onRemoved(3, { windowId: 10, isWindowClosing: false })
+    expect(p1.isParent).toBe(false)
+    expect(p1.folded).toBe(false)
+    expect(p1.reactive.branchLen).toBe(0)
+
+    Tabs.resetTabsListeners()
+  })
+
+  test('closing a folded pinned parent unhides children and unpinning reconciles the tree', () => {
+    const handlers: Record<string, (...args: any[]) => any> = {}
+    const makeEv = (name: string) => ({
+      addListener: (fn: (...args: any[]) => any) => (handlers[name] = fn),
+      removeListener: vi.fn(),
+    })
+    ;(browser.tabs as any).onCreated = makeEv('onCreated')
+    ;(browser.tabs as any).onUpdated = makeEv('onUpdated')
+    ;(browser.tabs as any).onRemoved = makeEv('onRemoved')
+    ;(browser.tabs as any).onMoved = makeEv('onMoved')
+    ;(browser.tabs as any).onDetached = makeEv('onDetached')
+    ;(browser.tabs as any).onAttached = makeEv('onAttached')
+    ;(browser.tabs as any).onActivated = makeEv('onActivated')
+    ;(browser.tabs as any).move = vi.fn(() => Promise.resolve([]))
+
+    Settings.state.rmChildTabs = 'none'
+    Settings.updPrecalcSettings()
+    Windows.setCurrentId(10)
+
+    const panel = setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true, windowId: 10 })
+    const p2 = addMTab({ id: 2, pinned: true, windowId: 10 })
+    const c2 = addMTab({ id: 3, parentId: 2, windowId: 10 })
+    const n1 = addMTab({ id: 4, windowId: 10 })
+    const c1 = addMTab({ id: 5, parentId: 1, windowId: 10 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+    Tabs.setReady(true)
+    Tabs.setupTabsListeners()
+
+    // Fold p1, then close p1: its child c1 is unhidden and promoted to root
+    Tabs.foldTabsBranch(p1.id)
+    expect(c1.invisible).toBe(true)
+    handlers.onRemoved(p1.id, { windowId: 10, isWindowClosing: false })
+    expect(c1.invisible).toBe(false)
+    expect(c1.parentId).toBe(-1)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([3, 4, 5])
+
+    // Unpin p2: contiguous child c2 stays attached under unpinned p2 at lvl 1
+    Tabs.foldTabsBranch(p2.id)
+    handlers.onUpdated(p2.id, { pinned: false }, { ...p2, pinned: false })
+    expect(p2.pinned).toBe(false)
+    expect(p2.isParent).toBe(true)
+    expect(p2.folded).toBe(true)
+    expect(c2.parentId).toBe(p2.id)
+    expect(c2.lvl).toBe(1)
+    expect(c2.invisible).toBe(true)
+    expect(n1.parentId).toBe(-1)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([2, 4, 5])
+
+    Tabs.resetTabsListeners()
+  })
+})
