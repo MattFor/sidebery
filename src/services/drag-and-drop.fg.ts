@@ -44,6 +44,7 @@ export interface DragAndDropState {
   dstIndex: number
   dstParentId: ID
   dstPin: boolean
+  dstInPinned: boolean
   dstPanelId: ID
 
   dragTooltipTitle: string
@@ -62,6 +63,7 @@ export let reactive: DragAndDropState = {
   dstParentId: D.NOID,
   dstPanelId: D.NOID,
   dstPin: false,
+  dstInPinned: false,
   dragTooltipTitle: '',
   dragTooltipInfo: '',
 }
@@ -209,6 +211,7 @@ export function reset(): void {
   reactive.dstIndex = -1
   reactive.dstPanelId = D.NOID
   reactive.dstPin = false
+  reactive.dstInPinned = false
   reactive.dstParentId = D.NOID
 
   reactive.isStarted = isStarted = false
@@ -315,7 +318,7 @@ function getDstInfo(): T.DstPlaceInfo {
     }
   }
 
-  if (info.index === -1) {
+  if (info.index === -1 || DnD.reactive.dstInPinned) {
     info.index = getDstIndexInside(DnD.reactive.dstType, info)
     info.inside = true
   }
@@ -350,14 +353,16 @@ function getDstIndexInside(dstType: E.DropType, dst: T.DstPlaceInfo): number {
     (dstType === E.DropType.Tabs || dstType === E.DropType.TabsPanel)
   ) {
     const parent = Tabs.byId[dst.parentId ?? D.NOID]
-    if (parent) {
+    if (parent && !parent.pinned) {
       const branchLen = Tabs.getBranchLen(parent.id) ?? 0
       return parent.index + branchLen + 1
     } else {
-      // Use the setting to determine whether to drop at start or end
-      return Settings.state.dndTabToPanelPos === 'start'
-        ? dstPanel.startTabIndex
-        : (dstPanel.nextTabIndex ?? Tabs.list.length)
+      // Use the setting to determine whether to drop at start or end;
+      // a pinned tab's child goes where tabs opened from it go
+      const toStart = parent
+        ? Settings.state.moveNewTabPin === 'start'
+        : Settings.state.dndTabToPanelPos === 'start'
+      return toStart ? dstPanel.startTabIndex : (dstPanel.nextTabIndex ?? Tabs.list.length)
     }
   }
   // To the last position in bookmarks children list
@@ -439,6 +444,50 @@ function applyLvlOffset(lvl: number, dst: T.DstPlaceInfo): void {
       }
     }
   }
+}
+
+/**
+ * Where a drop on a pinned tab lands, by the quarters normal tabs use (Sidebar.calcTabsBounds):
+ * the leading quarter goes before it, the trailing one after it, the middle nests under it.
+ * A drag that cannot nest goes before it anywhere, as it always did.
+ */
+export function getPinnedDropPos(
+  rect: { left: number; top: number; width: number; height: number },
+  x: number,
+  y: number,
+  vertical: boolean,
+  nest: boolean
+): 'before' | 'inside' | 'after' {
+  const size = vertical ? rect.height : rect.width
+  const pos = vertical ? y - rect.top : x - rect.left
+  if (!nest || pos < size / 4) return 'before'
+  if (pos >= (size * 3) / 4) return 'after'
+  return 'inside'
+}
+
+function setPinnedTabDst(e: DragEvent, tab: T.Tab): void {
+  const position = Settings.state.pinnedTabsPosition
+  const vertical = position === 'left' || position === 'right' || Settings.state.pinnedTabsList
+  const nest =
+    Settings.state.tabsTree &&
+    !Settings.state.pinnedAutoGroup &&
+    srcType === E.DragType.Tabs &&
+    !srcPin &&
+    !items.some(i => Tabs.byId[i.id]?.pinned)
+  const rect = (e.target as HTMLElement).getBoundingClientRect()
+  const where = getPinnedDropPos(rect, e.clientX, e.clientY, vertical, nest)
+
+  reactive.dstType = E.DropType.Tabs
+  reactive.dstInPinned = where === 'inside'
+  reactive.dstPin = where !== 'inside'
+  reactive.dstIndex = where === 'after' ? tab.index + 1 : tab.index
+  reactive.dstParentId = where === 'inside' ? tab.id : D.NOID
+  if (where !== 'inside') return
+
+  // The panel that shows this pinned tab's branch
+  const actPanel = Sidebar.panelsById[Sidebar.activePanelId]
+  if (position === 'panel') reactive.dstPanelId = tab.panelId
+  else reactive.dstPanelId = Utils.isTabsPanel(actPanel) ? actPanel.id : srcPanelId
 }
 
 function isNativeTabs(event: DragEvent): boolean {
@@ -529,6 +578,12 @@ export function onDragEnter(e: DragEvent): void {
 
   const type = (e.target as HTMLElement).getAttribute('data-dnd-type')
   const id = (e.target as HTMLElement).getAttribute('data-dnd-id')
+
+  // Leaving a pinned tab's middle: its dstIndex still pins before it
+  if (DnD.reactive.dstInPinned) {
+    DnD.reactive.dstInPinned = false
+    DnD.reactive.dstParentId = D.NOID
+  }
 
   DnD.reactive.pointerHover = false
 
@@ -670,7 +725,7 @@ export function onDragEnter(e: DragEvent): void {
     if (!tab) return
     DnD.reactive.dstType = E.DropType.Tabs
     DnD.reactive.dstPin = tab.pinned
-    if (tab.pinned) DnD.reactive.dstIndex = tab.index
+    if (tab.pinned) setPinnedTabDst(e, tab)
     else DnD.reactive.dstPanelId = tab.panelId
 
     if (Settings.state.dndTabAct && tab.pinned) {
@@ -782,6 +837,14 @@ const prevEventKeys = { alt: false, ctrl: false, shift: false }
 const path: T.ItemBounds[] = []
 export function onDragMove(e: DragEvent): void {
   if (!isStarted) return
+
+  // Pinned tabs lie outside the panel's drop area (its pointer hides there): they set their own target
+  const target = e.target as HTMLElement
+  if (target.getAttribute?.('data-dnd-type') === 'tab') {
+    const tab = Tabs.byId[target.getAttribute('data-dnd-id') ?? D.NOID]
+    if (tab?.pinned) setPinnedTabDst(e, tab)
+  }
+
   if (!pointerEl) return
   if (Sidebar.reactive.hiddenPanelsPopup) return
 
@@ -906,7 +969,9 @@ export function onDragMove(e: DragEvent): void {
       DnD.reactive.pointerMode = DndPointerMode.Between
       DnD.reactive.pointerLvl = dropLvlOffset < 0 ? slot.lvl + dropLvlOffset : slot.lvl
       DnD.reactive.dstIndex = slot.folded ? -1 : slot.index + 1
-      DnD.reactive.dstParentId = slot.parent
+      // A pinned tab's children sit at lvl 0: below them is outside its branch, as between them
+      const pinParent = slot.type === E.ItemBoundsType.Tab && Tabs.byId[slot.parent]?.pinned
+      DnD.reactive.dstParentId = pinParent ? D.NOID : slot.parent
     }
 
     return
@@ -1113,7 +1178,7 @@ export async function onDrop(e: DragEvent): Promise<void> {
   const dst = getDstInfo()
 
   if (Sidebar.reactive.hiddenPanelsPopup) Sidebar.closeHiddenPanelsPopup()
-  if ((toTabs && !DnD.reactive.dstPin) || toBookmarks) {
+  if ((toTabs && !DnD.reactive.dstPin && !DnD.reactive.dstInPinned) || toBookmarks) {
     if (toTabs && Sidebar.subPanelActive && Sidebar.subPanels.bookmarks) {
       dstT = E.DropType.BookmarksPanel
       toTabs = false

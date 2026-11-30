@@ -7,7 +7,11 @@
   :data-dnd-id="panel?.id ?? NOID"
   @wheel="onWheel"
   @drop="onDrop")
-  .tab-wrapper(v-for="id in pinnedTabs" :key="id" :data-targeted="DnD.reactive.dstPin && dropId === id")
+  .tab-wrapper(
+    v-for="id in pinnedTabs"
+    :key="id"
+    :data-targeted="DnD.reactive.dstPin && dropId === id"
+    :data-drop-inside="DnD.reactive.dstInPinned && DnD.reactive.dstParentId === id")
     Tab(:tabId="id")
 </template>
 
@@ -50,6 +54,6 @@ const onWheel = Mouse.getWheelDebouncer(E.WheelDirection.Vertical, (e: WheelEven
 
 function onDrop(): void {
   DnD.reactive.dstType = E.DropType.Tabs
-  DnD.reactive.dstPin = true
+  if (!DnD.reactive.dstInPinned) DnD.reactive.dstPin = true
 }
 </script>

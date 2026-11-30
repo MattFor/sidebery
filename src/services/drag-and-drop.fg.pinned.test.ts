@@ -1,0 +1,242 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { DragType, DropType, ItemBoundsType, PanelType } from 'src/enums'
+import * as D from 'src/defaults'
+import * as DnD from 'src/services/drag-and-drop.fg'
+import * as Tabs from 'src/services/tabs.fg'
+import * as Sidebar from 'src/services/sidebar.fg'
+import * as Settings from 'src/services/settings'
+import * as Selection from 'src/services/selection.fg'
+import * as Windows from 'src/services/windows.fg'
+import { addMTab, resetMTabs, setDefaultMTabPanel } from 'src/defaults/mocks.tabs.fg'
+import { addMPanel, resetMSidebar } from 'src/defaults/mocks.sidebar.fg'
+
+const POSITIONS = ['panel', 'top', 'left', 'right'] as const
+const SIZE = 40
+const NO_KEYS = { altKey: false, ctrlKey: false, shiftKey: false }
+
+describe('getPinnedDropPos', () => {
+  const rect = { left: 100, top: 50, width: SIZE, height: SIZE }
+
+  test('horizontal: leading quarter before, middle half inside, trailing quarter after', () => {
+    expect(DnD.getPinnedDropPos(rect, 109, 0, false, true)).toBe('before')
+    expect(DnD.getPinnedDropPos(rect, 110, 0, false, true)).toBe('inside')
+    expect(DnD.getPinnedDropPos(rect, 129, 0, false, true)).toBe('inside')
+    expect(DnD.getPinnedDropPos(rect, 130, 0, false, true)).toBe('after')
+  })
+
+  test('vertical reads the y axis', () => {
+    expect(DnD.getPinnedDropPos(rect, 0, 59, true, true)).toBe('before')
+    expect(DnD.getPinnedDropPos(rect, 0, 70, true, true)).toBe('inside')
+    expect(DnD.getPinnedDropPos(rect, 0, 85, true, true)).toBe('after')
+  })
+
+  test('without nesting every point goes before', () => {
+    expect(DnD.getPinnedDropPos(rect, 101, 0, false, false)).toBe('before')
+    expect(DnD.getPinnedDropPos(rect, 120, 0, false, false)).toBe('before')
+    expect(DnD.getPinnedDropPos(rect, 139, 0, false, false)).toBe('before')
+  })
+})
+
+describe('Dropping tabs onto pinned tabs', () => {
+  beforeEach(() => {
+    Settings.resetSettings()
+    Settings.state.tabsTree = true
+    Settings.state.dndTabAct = false
+    ;(browser as any).sessions = { setTabValue: vi.fn(() => Promise.resolve()) }
+    ;(browser.tabs as any).update = vi.fn(() => Promise.resolve({}))
+    ;(browser.tabs as any).move = vi.fn(() => Promise.resolve([]))
+    ;(browser.tabs as any).hide = vi.fn(() => Promise.resolve())
+    ;(browser.tabs as any).show = vi.fn(() => Promise.resolve())
+  })
+
+  afterEach(() => {
+    DnD.reset()
+    Tabs.cancelCachingTabsData()
+    Tabs.cancelSavingTabData()
+    Tabs.setPinned([])
+    Tabs.reactive.pinnedIds = []
+    resetMTabs()
+    resetMSidebar()
+    Selection.resetSelection()
+    Settings.resetSettings()
+  })
+
+  // Pinned 1 and 2, normal 3, child 4 of pinned 1, dragged 5
+  function setup(position: (typeof POSITIONS)[number]) {
+    Settings.state.pinnedTabsPosition = position
+    const panel = addMPanel({ type: PanelType.tabs, id: 'p1' })
+    if (panel?.type !== PanelType.tabs) throw new Error('expected tabs panel')
+    Sidebar.reactive.nav = [...Sidebar.nav]
+    setDefaultMTabPanel('p1')
+    Sidebar.setActivePanelId('p1')
+    const pin = addMTab({ id: 1, pinned: true })
+    addMTab({ id: 2, pinned: true })
+    addMTab({ id: 3 })
+    const child = addMTab({ id: 4, parentId: 1 })
+    const tab = addMTab({ id: 5 })
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+    return { panel, pin, child, tab }
+  }
+
+  // As tab.vue starts a drag
+  function dragTab(id: ID, x = 0) {
+    const pinnedTabs = !!Tabs.byId[id]?.pinned
+    DnD.start(
+      {
+        type: DragType.Tabs,
+        items: [{ id }],
+        windowId: Windows.id,
+        panelId: 'p1',
+        pinnedTabs,
+        x,
+        y: 0,
+      },
+      DropType.Tabs
+    )
+  }
+
+  // The event the sidebar gets over a pinned tab's drop layer, `at` 0..1 along the bar's axis
+  function overTab(tabId: ID, at: number, vertical: boolean) {
+    const el = document.createElement('div')
+    el.setAttribute('data-dnd-type', 'tab')
+    el.setAttribute('data-dnd-id', String(tabId))
+    el.getBoundingClientRect = () => ({ left: 0, top: 0, width: SIZE, height: SIZE }) as DOMRect
+    const pos = Math.round(SIZE * at)
+    const e = { ...NO_KEYS, target: el, clientX: vertical ? 1 : pos, clientY: vertical ? pos : 1 }
+    return e as unknown as DragEvent
+  }
+
+  test.each(POSITIONS)('%s: the middle nests the tab under the pinned tab', async position => {
+    const { panel, pin, tab } = setup(position)
+    const vertical = position === 'left' || position === 'right'
+    dragTab(tab.id)
+
+    const e = overTab(pin.id, 0.5, vertical)
+    DnD.onDragEnter(e)
+    DnD.onDragMove(e)
+    expect(DnD.reactive.dstInPinned).toBe(true)
+    expect(DnD.reactive.dstPin).toBe(false)
+    expect(DnD.reactive.dstParentId).toBe(pin.id)
+
+    await DnD.onDrop(e)
+
+    expect(tab.pinned).toBe(false)
+    expect(tab.parentId).toBe(pin.id)
+    expect(tab.lvl).toBe(0)
+    expect(tab.panelId).toBe('p1')
+    // moveNewTabPin 'start': where tabs opened from a pinned tab go
+    expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 5, 3, 4])
+    expect(pin.isParent).toBe(true)
+    expect(Tabs.getBranchLen(pin.id)).toBe(2)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([5, 3, 4])
+
+    Tabs.foldTabsBranch(pin.id)
+    expect(tab.invisible).toBe(true)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([3])
+  })
+
+  test.each(POSITIONS)('%s: the edges still pin before or after', async position => {
+    const { pin, tab } = setup(position)
+    const vertical = position === 'left' || position === 'right'
+    dragTab(tab.id)
+
+    const before = overTab(pin.id, 0.1, vertical)
+    DnD.onDragEnter(before)
+    DnD.onDragMove(before)
+    expect(DnD.reactive.dstInPinned).toBe(false)
+    expect(DnD.reactive.dstPin).toBe(true)
+    expect(DnD.reactive.dstIndex).toBe(pin.index)
+
+    const after = overTab(pin.id, 0.9, vertical)
+    DnD.onDragMove(after)
+    expect(DnD.reactive.dstPin).toBe(true)
+    expect(DnD.reactive.dstIndex).toBe(pin.index + 1)
+
+    await DnD.onDrop(after)
+    expect(tab.pinned).toBe(true)
+    expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 5, 2, 3, 4])
+  })
+
+  test('the vertical pinned list reads the y axis in the top bar', () => {
+    Settings.state.pinnedTabsList = true
+    const { pin, tab } = setup('top')
+    dragTab(tab.id)
+    const e = overTab(pin.id, 0.5, true)
+    DnD.onDragEnter(e)
+    expect(DnD.reactive.dstInPinned).toBe(true)
+  })
+
+  test('a pinned tab or auto-grouping never nests', () => {
+    const { pin, tab } = setup('panel')
+    dragTab(2)
+    DnD.onDragEnter(overTab(pin.id, 0.5, false))
+    expect(DnD.reactive.dstInPinned).toBe(false)
+    expect(DnD.reactive.dstPin).toBe(true)
+
+    DnD.reset()
+    Settings.state.pinnedAutoGroup = true
+    dragTab(tab.id)
+    DnD.onDragEnter(overTab(pin.id, 0.5, false))
+    expect(DnD.reactive.dstInPinned).toBe(false)
+  })
+
+  test('leaving the middle falls back to pinning before the tab', () => {
+    const { pin, tab } = setup('panel')
+    dragTab(tab.id)
+    DnD.onDragEnter(overTab(pin.id, 0.5, false))
+    expect(DnD.reactive.dstInPinned).toBe(true)
+
+    // The gap between pinned tabs has no drop type
+    DnD.onDragEnter({ target: document.createElement('div') } as unknown as DragEvent)
+    expect(DnD.reactive.dstInPinned).toBe(false)
+    expect(DnD.reactive.dstParentId).toBe(D.NOID)
+    expect(DnD.reactive.dstIndex).toBe(pin.index)
+  })
+
+  test('dropping below a pinned tab child at the panel end moves the tab out', async () => {
+    const { panel, child, tab } = setup('panel')
+    // Children of pinned 1 last in the panel
+    Tabs.list.splice(3, 1)
+    Tabs.list.push(child)
+    Tabs.updateTabsIndexes()
+    tab.parentId = 1
+    Tabs.updateTabsTree()
+    Sidebar.recalcTabsPanels()
+    Sidebar.recalcVisibleTabs()
+    expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 3, 5, 4])
+
+    const pointer = document.createElement('div')
+    DnD.initPointer(pointer, 'p1')
+    DnD.setActivePointer('p1')
+    panel.scrollEl = { scrollTop: 0, offsetHeight: 1000 } as HTMLElement
+    panel.topOffset = 0
+    panel.leftOffset = 0
+    panel.rightOffset = 300
+    panel.bottomOffset = 1000
+    panel.bounds = panel.tabs.map((t, i) => ({
+      type: ItemBoundsType.Tab,
+      id: t.id,
+      index: t.index,
+      in: true,
+      lvl: 0,
+      folded: false,
+      parent: t.parentId,
+      start: i * 30,
+      top: i * 30 + 7,
+      center: i * 30 + 15,
+      bottom: i * 30 + 22,
+      end: i * 30 + 30,
+    }))
+
+    dragTab(tab.id, 100)
+    const e = { ...NO_KEYS, target: pointer, clientX: 100, clientY: 200 } as unknown as DragEvent
+    DnD.onDragMove(e)
+    expect(DnD.reactive.dstParentId).toBe(D.NOID)
+
+    await DnD.onDrop(e)
+    expect(tab.parentId).toBe(D.NOID)
+    expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 3, 4, 5])
+  })
+})

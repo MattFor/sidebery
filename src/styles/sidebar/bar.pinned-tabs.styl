@@ -142,3 +142,13 @@
     right: auto
     top: auto
     bottom: 0
+
+// Dropping onto the middle of a pinned tab nests the tab under it
+#root[data-drag="true"] .PinnedTabsBar .tab-wrapper[data-drop-inside="true"]:after
+  display: block
+  top: 0
+  left: 0
+  width: 100%
+  height: 100%
+  background-color: transparent
+  box-shadow: inset 0 0 0 2px var(--s-accent, var(--frame-el-overlay-selected-border))
