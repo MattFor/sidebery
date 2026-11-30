@@ -144,3 +144,212 @@ file:///some/path/to/File%20Name.json
     expect(items.length).toBe(4)
   })
 })
+
+describe('Utils.getDomain()', () => {
+  test('empty string', () => {
+    browser.publicSuffix = {} as unknown as typeof browser.publicSuffix
+    browser.publicSuffix.getDomain = () => {
+      throw 'invalid hostname blablabla'
+    }
+    browser.publicSuffix.getKnownSuffix = () => {
+      throw 'invalid hostname blablabla'
+    }
+    expect(Utils.getDomain('', true, -1)).toBe('')
+    expect(Utils.getDomain('', true, 0)).toBe('')
+    expect(Utils.getDomain('', true, 1)).toBe('')
+    expect(Utils.getDomain('', true, 2)).toBe('')
+    expect(Utils.getDomain('', false, -1)).toBe('')
+    expect(Utils.getDomain('', false, 0)).toBe('')
+    expect(Utils.getDomain('', false, 1)).toBe('')
+    expect(Utils.getDomain('', false, 2)).toBe('')
+    // Fallback test
+    browser.publicSuffix = undefined as unknown as typeof browser.publicSuffix
+    expect(Utils.getDomain('', true, -1)).toBe('')
+    expect(Utils.getDomain('', true, 0)).toBe('')
+    expect(Utils.getDomain('', true, 1)).toBe('')
+    expect(Utils.getDomain('', true, 2)).toBe('')
+    expect(Utils.getDomain('', false, -1)).toBe('')
+    expect(Utils.getDomain('', false, 0)).toBe('')
+    expect(Utils.getDomain('', false, 1)).toBe('')
+    expect(Utils.getDomain('', false, 2)).toBe('')
+  })
+  test('abc.sub.example.co.uk', () => {
+    browser.publicSuffix = {} as unknown as typeof browser.publicSuffix
+    browser.publicSuffix.getDomain = () => 'example.co.uk'
+    browser.publicSuffix.getKnownSuffix = () => 'co.uk'
+    const hostname = 'abc.sub.example.co.uk'
+    expect(Utils.getDomain(hostname, true, -1)).toBe('abc.sub.example.co.uk')
+    expect(Utils.getDomain(hostname, true, 0)).toBe('co.uk')
+    expect(Utils.getDomain(hostname, true, 1)).toBe('example.co.uk')
+    expect(Utils.getDomain(hostname, true, 2)).toBe('sub.example.co.uk')
+    expect(Utils.getDomain(hostname, true, 4)).toBe('abc.sub.example.co.uk')
+    expect(Utils.getDomain(hostname, false, -1)).toBe('abc.sub.example')
+    expect(Utils.getDomain(hostname, false, 0)).toBe('')
+    expect(Utils.getDomain(hostname, false, 1)).toBe('example')
+    expect(Utils.getDomain(hostname, false, 2)).toBe('sub.example')
+    expect(Utils.getDomain(hostname, false, 3)).toBe('abc.sub.example')
+    expect(Utils.getDomain(hostname, false, 4)).toBe('abc.sub.example')
+    // Fallback test
+    browser.publicSuffix = undefined as unknown as typeof browser.publicSuffix
+    expect(Utils.getDomain(hostname, true, -1)).toBe('abc.sub.example.co.uk')
+    expect(Utils.getDomain(hostname, true, 0)).toBe('uk')
+    expect(Utils.getDomain(hostname, true, 1)).toBe('co.uk')
+    expect(Utils.getDomain(hostname, true, 2)).toBe('example.co.uk')
+    expect(Utils.getDomain(hostname, false, -1)).toBe('abc.sub.example.co')
+    expect(Utils.getDomain(hostname, false, 0)).toBe('')
+    expect(Utils.getDomain(hostname, false, 1)).toBe('co')
+    expect(Utils.getDomain(hostname, false, 2)).toBe('example.co')
+    expect(Utils.getDomain(hostname, false, 3)).toBe('sub.example.co')
+    expect(Utils.getDomain(hostname, false, 4)).toBe('abc.sub.example.co')
+    expect(Utils.getDomain(hostname, false, 5)).toBe('abc.sub.example.co')
+  })
+  test('about:config', () => {
+    browser.publicSuffix = {} as unknown as typeof browser.publicSuffix
+    browser.publicSuffix.getDomain = () => {
+      throw 'invalid hostname blablabla'
+    }
+    browser.publicSuffix.getKnownSuffix = () => {
+      throw 'invalid hostname blablabla'
+    }
+    const hostname = 'about:config'
+    expect(Utils.getDomain(hostname, true, -1)).toBe('about:config')
+    expect(Utils.getDomain(hostname, true, 0)).toBe('about:config')
+    expect(Utils.getDomain(hostname, true, 1)).toBe('about:config')
+    expect(Utils.getDomain(hostname, true, 2)).toBe('about:config')
+    expect(Utils.getDomain(hostname, false, -1)).toBe('')
+    expect(Utils.getDomain(hostname, false, 0)).toBe('')
+    expect(Utils.getDomain(hostname, false, 1)).toBe('')
+    expect(Utils.getDomain(hostname, false, 2)).toBe('')
+    expect(Utils.getDomain(hostname, false, 3)).toBe('')
+    // Fallback test
+    browser.publicSuffix = undefined as unknown as typeof browser.publicSuffix
+    expect(Utils.getDomain(hostname, true, -1)).toBe('about:config')
+    expect(Utils.getDomain(hostname, true, 0)).toBe('about:config')
+    expect(Utils.getDomain(hostname, true, 1)).toBe('about:config')
+    expect(Utils.getDomain(hostname, true, 2)).toBe('about:config')
+    expect(Utils.getDomain(hostname, false, -1)).toBe('')
+    expect(Utils.getDomain(hostname, false, 0)).toBe('')
+    expect(Utils.getDomain(hostname, false, 1)).toBe('')
+    expect(Utils.getDomain(hostname, false, 2)).toBe('')
+    expect(Utils.getDomain(hostname, false, 3)).toBe('')
+  })
+  test('com', () => {
+    browser.publicSuffix = {} as unknown as typeof browser.publicSuffix
+    browser.publicSuffix.getDomain = () => null
+    browser.publicSuffix.getKnownSuffix = () => 'com'
+    const hostname = 'com'
+    expect(Utils.getDomain(hostname, true, -1)).toBe('com')
+    expect(Utils.getDomain(hostname, true, 0)).toBe('com')
+    expect(Utils.getDomain(hostname, true, 1)).toBe('com')
+    expect(Utils.getDomain(hostname, true, 2)).toBe('com')
+    expect(Utils.getDomain(hostname, false, -1)).toBe('')
+    expect(Utils.getDomain(hostname, false, 0)).toBe('')
+    expect(Utils.getDomain(hostname, false, 1)).toBe('')
+    expect(Utils.getDomain(hostname, false, 2)).toBe('')
+    expect(Utils.getDomain(hostname, false, 3)).toBe('')
+    // Fallback test
+    browser.publicSuffix = undefined as unknown as typeof browser.publicSuffix
+    expect(Utils.getDomain(hostname, true, -1)).toBe('com')
+    expect(Utils.getDomain(hostname, true, 0)).toBe('com')
+    expect(Utils.getDomain(hostname, true, 1)).toBe('com')
+    expect(Utils.getDomain(hostname, true, 2)).toBe('com')
+    expect(Utils.getDomain(hostname, false, -1)).toBe('')
+    expect(Utils.getDomain(hostname, false, 0)).toBe('')
+    expect(Utils.getDomain(hostname, false, 1)).toBe('')
+    expect(Utils.getDomain(hostname, false, 2)).toBe('')
+    expect(Utils.getDomain(hostname, false, 3)).toBe('')
+  })
+})
+
+describe('Utils.clone()', () => {
+  test('object', () => {
+    const src = {
+      a: undefined,
+      b: null,
+      c: 123,
+      d: 'abc',
+      self: null as any,
+      arr: [0],
+      set: new Set(),
+    }
+    src.self = src
+    src.set.add('a')
+    src.set.add('b')
+    const clone = Utils.clone(src)
+    expect(clone === src).toBe(false)
+    expect(clone.a).toBe(undefined)
+    expect(clone.a === src.a).toBe(true)
+    expect(clone.b).toBe(null)
+    expect(clone.b === src.b).toBe(true)
+    expect(clone.c).toBe(123)
+    expect(clone.c === src.c).toBe(true)
+    expect(clone.d).toBe('abc')
+    expect(clone.d === src.d).toBe(true)
+    expect(clone.self === clone).toBe(true)
+    expect(clone.self === src).toBe(false)
+    expect(clone.arr === src.arr).toBe(false)
+    expect(clone.arr[0]).toBe(0)
+    expect(clone.set === src.set).toBe(false)
+    expect(clone.set.size).toBe(2)
+  })
+})
+
+describe('Utils.compare()', () => {
+  test('comparing stuff...', () => {
+    expect(Utils.compare(null, null)).toBe(true)
+    expect(Utils.compare(undefined, undefined)).toBe(true)
+    expect(Utils.compare(undefined, false)).toBe(false)
+    expect(Utils.compare(undefined, null)).toBe(false)
+    expect(Utils.compare(1, 1)).toBe(true)
+    expect(Utils.compare(1, 2)).toBe(false)
+    expect(Utils.compare('1', 2)).toBe(false)
+    expect(Utils.compare('abc', 'abc')).toBe(true)
+    expect(Utils.compare('abc', 'heh')).toBe(false)
+    expect(Utils.compare([], [])).toBe(true)
+    expect(Utils.compare([1], [1])).toBe(true)
+    expect(Utils.compare([1], [1, 2])).toBe(false)
+    expect(Utils.compare([], [3])).toBe(false)
+    expect(Utils.compare(new Set(), new Set())).toBe(true)
+    expect(Utils.compare(new Set([1, 2]), new Set([1, 2]))).toBe(true)
+    expect(Utils.compare(new Set([]), new Set([1, 2]))).toBe(false)
+    expect(Utils.compare(new Set(['heh']), new Set(['abc']))).toBe(false)
+    expect(Utils.compare(new Map([]), new Map([]))).toBe(true)
+    expect(Utils.compare(new Map([[1, 'abc']]), new Map([]))).toBe(false)
+    expect(Utils.compare(new Map([]), new Map([[1, 'abc']]))).toBe(false)
+    expect(Utils.compare(new Map([[1, 'abc']]), new Map([[1, 'abc']]))).toBe(true)
+    // prettier-ignore
+    expect(Utils.compare(new Map([[1, 'abc']]), new Map([[1, 'abc'], [2, 'heh']]))).toBe(false)
+    const objKey1 = { a: 123 }
+    const objKey2 = { a: 123 }
+    expect(Utils.compare(new Map([[objKey1, 'abc']]), new Map([[objKey2, 'abc']]))).toBe(false)
+    expect(Utils.compare(/reg/i, /reg/i)).toBe(true)
+    expect(Utils.compare(/reg/g, /reg/i)).toBe(false)
+    expect(Utils.compare(/abc/, /reg/i)).toBe(false)
+    expect(Utils.compare(new Date(123456), new Date(123456))).toBe(true)
+    expect(Utils.compare(new Date(123456), new Date(123))).toBe(false)
+    expect(Utils.compare(new Date(123456), new Date(123))).toBe(false)
+    expect(Utils.compare({}, {})).toBe(true)
+    expect(Utils.compare({ 1: 'some' }, { 1: 'some' })).toBe(true)
+    expect(Utils.compare({ 1: 'some' }, { 1: 'abc' })).toBe(false)
+    expect(Utils.compare({}, { 1: 'abc' })).toBe(false)
+    expect(Utils.compare({ k: [1, 2, 3] }, { k: [1, 2, 3] })).toBe(true)
+    const a: any = {}
+    const b: any = {}
+    const c: any = {}
+    a.a = b
+    a.b = c
+    a.c = a
+    b.a = c
+    b.b = a
+    b.c = b
+    c.a = a
+    c.b = b
+    c.c = c
+    a.x = 'test'
+    b.x = 'test'
+    c.x = 'test'
+    expect(Utils.compare(a, b)).toBe(true)
+    b.x = 'uh'
+    expect(Utils.compare(a, b)).toBe(false)
+  })
+})

@@ -9,7 +9,7 @@
         :data-edit="rule.id === editing"
         :data-active="rule.active"
         @click="editRule(rule)")
-        .container-box(v-if="rule.containerId" :data-color="rule.containerColor")
+        .container-box(v-if="rule.containerId" :data-container-color="rule.containerColor")
           .icon-box
             svg.icon: use(:href="rule.containerIcon")
           .container {{rule.containerName}}
@@ -87,7 +87,7 @@ interface MoveRulePreview {
 interface ContainerOption {
   value: string
   icon?: string
-  color?: string
+  containerColor?: string
   tooltip?: string
   title?: string
 }
@@ -187,14 +187,14 @@ const availableContainersOpts = computed<ContainerOption[]>(() => {
   const result: ContainerOption[] = [
     {
       value: 'none',
-      color: 'inactive',
+      containerColor: 'inactive',
       icon: '#icon_none',
       title: translate('popup.tab_move_rules.rule_container_not_set'),
       tooltip: translate('popup.tab_move_rules.rule_container_not_set'),
     },
     {
       value: DEFAULT_CONTAINER_ID,
-      color: 'toolbar',
+      containerColor: 'toolbar',
       icon: '#icon_ff',
       title: defaultTitle,
       tooltip: defaultTitle,
@@ -203,7 +203,7 @@ const availableContainersOpts = computed<ContainerOption[]>(() => {
 
   for (let c of Object.values(Containers.reactive.byId)) {
     const icon = '#' + c.icon
-    result.push({ value: c.id, color: c.color, icon, title: c.name, tooltip: c.name })
+    result.push({ value: c.id, containerColor: c.color, icon, title: c.name, tooltip: c.name })
   }
 
   return result
@@ -391,12 +391,12 @@ function onSave() {
   if (ruleConfig) {
     ruleConfig.active = true
     if (newRuleContainerId.value !== 'none') ruleConfig.containerId = newRuleContainerId.value
-    else delete ruleConfig.containerId
+    else ruleConfig.containerId = undefined
     if (newRuleURL.value) ruleConfig.url = newRuleURL.value
-    else delete ruleConfig.url
+    else ruleConfig.url = undefined
     ruleConfig.topLvlOnly = newRuleTopLvl.value
     if (name) ruleConfig.name = name
-    else delete ruleConfig.name
+    else ruleConfig.name = undefined
   }
 
   if (Info.isSidebar) Sidebar.saveSidebar(1000)
@@ -411,9 +411,9 @@ function onSave() {
     rule.containerName = container.name
     rule.containerIcon = '#' + container.icon
     rule.containerColor = container.color
-  } else delete rule.containerId
+  } else rule.containerId = undefined
   if (newRuleURL.value) rule.url = newRuleURL.value
-  else delete rule.url
+  else rule.url = undefined
   rule.topLvlOnly = newRuleTopLvl.value
 
   // Reset inputs

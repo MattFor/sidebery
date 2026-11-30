@@ -1,11 +1,13 @@
 <template lang="pug">
 .new-tab-btns(
+  ref="ntbbEl"
   tabindex="-1"
   :data-new-tab-bar-position="Settings.state.newTabBarPosition"
   :data-sel="panel.reactive.selNewTab")
+  StickyTabs.-bottom(:stickyTabIds="panel.reactive.stickyTabIdsBottom")
   .new-tab-btn(
     :title="defaultBtn.tooltip"
-    :data-color="defaultBtn.containerId && Containers.reactive.byId[defaultBtn.containerId]?.color"
+    :data-container-color="defaultBtn.containerId && Containers.reactive.byId[defaultBtn.containerId]?.color"
     @mousedown="onNewTabMouseDown($event, defaultBtn)"
     @mouseup="onNewTabMouseUp($event, defaultBtn)"
     @dragstart="onDragStart($event, defaultBtn)"
@@ -20,7 +22,7 @@
     :title="btn.tooltip"
     :data-br="!btn.title"
     :data-wide="btn.wide"
-    :data-color="btn.containerId && Containers.reactive.byId[btn.containerId]?.color"
+    :data-container-color="btn.containerId && Containers.reactive.byId[btn.containerId]?.color"
     @mousedown="onNewTabMouseDown($event, btn)"
     @mouseup="onNewTabMouseUp($event, btn)"
     @dragstart="onDragStart($event, btn)"
@@ -36,7 +38,7 @@
 
 <script lang="ts" setup>
 import type { PropType } from 'vue'
-import { computed } from 'vue'
+import { computed, onMounted, useTemplateRef } from 'vue'
 import type { DragInfo, Container, DstPlaceInfo, ItemInfo, Tab, TabsPanel } from 'src/types'
 import { MenuType, DragType, DropType } from 'src/enums'
 import * as D from 'src/defaults'
@@ -54,6 +56,7 @@ import * as IPC from 'src/services/ipc'
 import * as Windows from 'src/services/windows.fg'
 import * as DnD from 'src/services/drag-and-drop.fg'
 import * as Sidebar from 'src/services/sidebar.fg'
+import StickyTabs from 'src/sidebar/components/sticky-tabs.vue'
 
 interface NewTabBtn {
   id: string
@@ -71,6 +74,8 @@ interface NewTabBtn {
 const props = defineProps({
   panel: { type: Object as PropType<TabsPanel>, required: true },
 })
+
+const ntbbEl = useTemplateRef('ntbbEl')
 
 const defaultBtn = computed<NewTabBtn>(() => {
   const btn: NewTabBtn = { id: 'default' }
@@ -116,7 +121,7 @@ const btns = computed<NewTabBtn[]>(() => {
       part = part.trim()
 
       // Url?
-      const domain = D.DOMAIN_RE.exec(part)?.[1]
+      const domain = D.HOSTNAME_RE.exec(part)?.[1]
       if (domain) {
         btn.url = part
         btn.domain = domain
@@ -153,6 +158,13 @@ const btns = computed<NewTabBtn[]>(() => {
   }
 
   return btns
+})
+
+onMounted(() => {
+  if (ntbbEl.value) {
+    ntbbEl.value.__sdbr_ntbb = true
+    props.panel.ntbbEl = ntbbEl.value
+  }
 })
 
 function createTooltip(btn: NewTabBtn): string {
@@ -353,17 +365,31 @@ async function applyBtnRules(btn?: NewTabBtn): Promise<void> {
   if (!targetTabs.length) return
   if (targetTabs.some(t => t.panelId !== props.panel.id)) return
 
+  // Include folded children, sort
+  const targetTabIdsSet = new Set<ID>()
+  for (const tab of targetTabs) {
+    targetTabIdsSet.add(tab.id)
+    if (tab.isParent && tab.folded) {
+      Tabs.getBranch(tab, false).forEach(t => targetTabIdsSet.add(t.id))
+    }
+  }
+  const targetTabIds = [...targetTabIdsSet]
+  Tabs.sortTabIds(targetTabIds)
+
   const targetContainerId =
     btn?.id === 'default' ? (btn?.containerId ?? D.CONTAINER_ID) : btn?.containerId
   const toReopen: ItemInfo[] = []
-  for (const tab of targetTabs) {
+  for (const tabId of targetTabIds) {
+    const tab = Tabs.byId[tabId]
+    if (!tab) continue
+
     // Updating url
     if ((!targetContainerId || tab.cookieStoreId === targetContainerId) && btn?.url) {
       await browser.tabs.update(tab.id, { url: btn.url })
     }
     // Reopening tab
     else if (targetContainerId && tab.cookieStoreId !== targetContainerId) {
-      const info: ItemInfo = Utils.cloneObject(tab)
+      const info: ItemInfo = Utils.clone(tab)
       if (btn?.url) info.url = btn.url
       else if (info.url === 'about:blank' && tab.title && D.INITIAL_TITLE_RE.test(tab.title)) {
         info.url = 'https://' + tab.title

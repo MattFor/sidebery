@@ -10,7 +10,15 @@ import * as Sidebar from 'src/services/sidebar.fg'
 import * as IPC from 'src/services/ipc'
 
 import * as Containers from './containers'
+import { CONTAINER_ICON_OPTS } from 'src/defaults'
 export * from 'src/services/containers'
+
+let colors: browser.contextualIdentities.ColorInfo[] = []
+export let colorsByName: Record<string, string> = {}
+export const colorOptions: { value: string; containerColor: string }[] = []
+
+let icons: browser.contextualIdentities.IconInfo[] = []
+export const iconOptions: { value: string; icon: string }[] = []
 
 export async function load(): Promise<void> {
   Logs.info('Containers.load')
@@ -18,7 +26,14 @@ export async function load(): Promise<void> {
   setupListeners()
 
   try {
-    Containers.reactive.byId = await IPC.bg('getContainers')
+    const [containersByIdFromBg, supportedColors, supportedIcons] = await Promise.all([
+      IPC.bg('getContainers'),
+      browser.contextualIdentities.getSupportedColors(),
+      browser.contextualIdentities.getSupportedIcons(),
+    ])
+    Containers.reactive.byId = containersByIdFromBg
+    colors = supportedColors
+    icons = supportedIcons
   } catch (err) {
     Logs.err('Containers.load: Cannot load containers:', err)
     Containers.reactive.byId = {}
@@ -27,7 +42,41 @@ export async function load(): Promise<void> {
     Menu.parseContainersRules()
   }
 
+  setColorOptionsForSelect()
+  setContainerColorsCSSVars()
+
+  setIconOptionsForSelect()
+
   Logs.info('Containers.load: Done:', performance.now() - ts)
+}
+
+function setContainerColorsCSSVars() {
+  const sheetyStyle = new CSSStyleSheet()
+
+  for (const colorInfo of colors) {
+    const rule = `[data-container-color="${colorInfo.color}"] { --color: ${colorInfo.colorCode} }`
+    sheetyStyle.insertRule(rule, 0)
+  }
+
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheetyStyle]
+}
+
+export function setColorOptionsForSelect() {
+  colorOptions.length = 0
+  colorsByName = {}
+  for (const colorInfo of colors) {
+    colorOptions.push({ value: colorInfo.color, containerColor: colorInfo.color })
+    colorsByName[colorInfo.color] = colorInfo.colorCode
+  }
+}
+
+export function setIconOptionsForSelect() {
+  iconOptions.length = 0
+  for (const opt of CONTAINER_ICON_OPTS) {
+    if (icons.some(ii => ii.icon === opt.value)) {
+      iconOptions.push(opt)
+    }
+  }
 }
 
 let creating: string | undefined
@@ -145,7 +194,7 @@ async function onContainerRemoved(ctr: Container): Promise<void> {
           moveRulesRecalcNeeded = true
           if (!rule.url) return false
           else {
-            delete rule.containerId
+            rule.containerId = undefined
             rule.active = false
           }
         }

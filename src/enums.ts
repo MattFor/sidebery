@@ -14,8 +14,12 @@ export const enum InstanceType {
 }
 
 export const enum Err {
-  TabsLocked = 1,
-  Canceled = 2,
+  _,
+  TabsLocked,
+  Canceled,
+  NoSnapshotsDirHandle,
+  NoSnapshotFile,
+  NoWritableStream,
 }
 
 export const enum BkmType {
@@ -109,6 +113,7 @@ export const enum ButtonType {
   create_snapshot = 105,
   remute_audio_tabs = 106,
   collapse = 107,
+  expand = 108,
 }
 
 export const enum SpaceType {

@@ -67,6 +67,7 @@ interface Option {
   value: string
   icon?: string
   color?: string
+  containerColor?: string
   tooltip?: string
   title?: string
 }
@@ -103,11 +104,17 @@ const availableContainerOpts = computed<Option[]>(() => {
   if (!Popups.reactive.siteConfigPopup) return []
 
   const result: Option[] = [
-    { value: 'none', color: 'inactive', icon: '#icon_none', title: 'Not set' },
+    { value: 'none', containerColor: 'inactive', icon: '#icon_none', title: 'Not set' },
   ]
 
   for (let c of Object.values(Containers.reactive.byId)) {
-    result.push({ value: c.id, color: c.color, icon: '#' + c.icon, title: c.name, tooltip: c.name })
+    result.push({
+      value: c.id,
+      containerColor: c.color,
+      icon: '#' + c.icon,
+      title: c.name,
+      tooltip: c.name,
+    })
   }
 
   return result
@@ -154,7 +161,7 @@ function init() {
   } else {
     const rePrefix = '/^https?://([0-9A-Za-z-]{1,63}\\.)*'
     const len = urlInfo.hostParts.length - 1
-    for (let i = len; i-- > 0; ) {
+    for (let i = len; i-- > 0;) {
       const hostParts = urlInfo.hostParts.slice(i)
       const host = hostParts.join('.')
       const reHost = hostParts.join('\\.') + '/'

@@ -10,12 +10,7 @@ import * as Logs from 'src/services/logs'
 import * as SidebarConf from 'src/services/sidebar-config'
 
 export type SetupPageView =
-  | 'settings'
-  | 'menu_editor'
-  | 'styles_editor'
-  | 'snapshots'
-  | 'storage'
-  | 'keybindings'
+  'settings' | 'menu_editor' | 'styles_editor' | 'snapshots' | 'storage' | 'keybindings'
 
 export interface SetupPageNavOption {
   active: boolean
@@ -29,6 +24,17 @@ export interface StoragePropInfo {
   sizeStr: string
   len: string
 }
+
+// export interface OPFSFileInfo {
+//   kind: 'file' | 'directory'
+//   path: string
+//   name: string
+//   dir: string
+//   lvl: number
+//   size: number
+//   sizeStr: string
+//   parent?: FileSystemDirectoryHandle
+// }
 
 export interface SetupPageReactiveState {
   nav: SetupPageNavOption[]
@@ -52,16 +58,16 @@ export interface SetupPageReactiveState {
   storagePropsByName: Record<string, StoragePropInfo>
   storageOveral: string
   faviconsCache: { favicon: string; tooltip: string }[]
+  // opfsLoading: boolean
+  // opfsFiles: OPFSFileInfo[]
+  // opfsUsedStr: string
+  // opfsQuotaStr: string
 }
 
 let isReady = false
 let readyStateResolve: (() => void)[] = []
 let navLockTimeout: number | undefined
 const els: Record<string, HTMLElement> = {}
-
-export const snapshotsViewer: {
-  refresh?: (newSnapshots: T.Snapshot[]) => any
-} = {}
 
 export const state = {
   navLock: false,
@@ -125,6 +131,10 @@ export let reactive: SetupPageReactiveState = {
   storagePropsByName: {},
   storageOveral: '_',
   faviconsCache: [],
+  // opfsLoading: false,
+  // opfsFiles: [],
+  // opfsUsedStr: '_',
+  // opfsQuotaStr: '?',
 }
 
 export function reactivate(r: T.Reactivator<SetupPageReactiveState>) {
@@ -309,7 +319,7 @@ export function registerEl(name: string, el: HTMLElement | null): void {
 
 export function updateActiveSection(scrollTop: number): void {
   const actView = SetupPage.reactive.activeView
-  for (let opt, el, i = SetupPage.reactive.nav.length; i--; ) {
+  for (let opt, el, i = SetupPage.reactive.nav.length; i--;) {
     opt = SetupPage.reactive.nav[i]
     if (!opt) continue
 
@@ -334,7 +344,7 @@ export async function getDbgDetails(): Promise<T.DbgInfo> {
   const dbg: T.DbgInfo = {
     addonVersion: browser.runtime.getManifest().version,
     firefoxVersion: (await browser.runtime.getBrowserInfo()).version,
-    settings: Utils.cloneObject(Settings.state),
+    settings: Utils.clone(Settings.state),
   }
 
   try {
@@ -396,7 +406,7 @@ export async function getDbgDetails(): Promise<T.DbgInfo> {
     if (containers) {
       dbg.containers = []
       for (const container of Object.values(containers)) {
-        const clone = Utils.cloneObject(container)
+        const clone = Utils.clone(container)
         if (clone.name) clone.name = clone.name.length.toString()
         if (clone.icon) clone.icon = '...'
         if (clone.proxy) clone.proxy = { type: clone.proxy.type }
@@ -575,3 +585,64 @@ export async function updStorageInfo<T extends keyof T.Stored>(propKey: T, propD
   const size = SetupPage.reactive.storageProps.reduce((a, v) => a + v.size, 0)
   SetupPage.reactive.storageOveral = Utils.sizeToString(size)
 }
+
+// const opfsFiles: OPFSFileInfo[] = []
+// let opfsUsed = 0
+// let opfsQuota = 0
+
+// export async function calcOPFSStorageInfo() {
+//   opfsFiles.length = 0
+//   reactive.opfsLoading = true
+//   reactive.opfsUsedStr = '_'
+//   reactive.opfsQuotaStr = '?'
+//   opfsUsed = 0
+//   opfsQuota = 0
+//   try {
+//     const quotaInfo = await navigator.storage.estimate()
+//     opfsUsed = quotaInfo.usage ?? 0
+//     opfsQuota = quotaInfo.quota ?? 0
+//     const root = await navigator.storage.getDirectory()
+//     await walkOPFS(root, '', 0)
+//   } catch (err) {
+//     reactive.opfsLoading = false
+//     reactive.opfsFiles = []
+//     return
+//   }
+//   reactive.opfsFiles = [...opfsFiles]
+//   reactive.opfsUsedStr = opfsUsed ? Utils.sizeToString(opfsUsed) : '_'
+//   reactive.opfsQuotaStr = opfsQuota ? Utils.sizeToString(opfsQuota) : '?'
+//   reactive.opfsLoading = false
+//   Logs.info('reactive.opfsFiles:', reactive.opfsFiles)
+// }
+
+// async function walkOPFS(
+//   handle: FileSystemFileHandle | FileSystemDirectoryHandle,
+//   path: string,
+//   lvl: number,
+//   parent?: FileSystemDirectoryHandle
+// ) {
+//   const info: OPFSFileInfo = {
+//     kind: handle.kind,
+//     path: path + '/' + handle.name,
+//     name: handle.name,
+//     dir: path,
+//     lvl,
+//     size: -1,
+//     sizeStr: '',
+//     parent,
+//   }
+//   opfsFiles.push(info)
+//   if (handle.kind === 'file') {
+//     const size = (await handle.getFile()).size
+//     info.size = size
+//     info.sizeStr = Utils.sizeToString(size)
+//     return
+//   }
+//   if (handle.name) {
+//     path = path + '/' + handle.name
+//     lvl = lvl + 1
+//   }
+//   for await (const [_, h] of handle.entries()) {
+//     await walkOPFS(h, path, lvl, handle)
+//   }
+// }

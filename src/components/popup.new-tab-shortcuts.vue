@@ -8,7 +8,7 @@
         :key="shortcut.id"
         :data-edit="shortcut.id === editing"
         @click="editShortcut(shortcut)")
-        .container-box(v-if="shortcut.container" :data-color="shortcut.containerColor")
+        .container-box(v-if="shortcut.container" :data-container-color="shortcut.containerColor")
           .icon-box
             svg.icon: use(:href="shortcut.containerIcon")
           .container {{shortcut.container}}
@@ -61,7 +61,7 @@
 import { ref, computed } from 'vue'
 import { translate } from 'src/dict'
 import type { Container } from 'src/types'
-import { DEFAULT_CONTAINER_ID, DOMAIN_RE } from 'src/defaults'
+import { DEFAULT_CONTAINER_ID, HOSTNAME_RE } from 'src/defaults'
 import * as Sidebar from 'src/services/sidebar.fg'
 import * as Windows from 'src/services/windows.fg'
 import * as Containers from 'src/services/containers'
@@ -96,7 +96,7 @@ const newShortcutURL = ref('')
 const editing = ref<ID | null>(null)
 
 const addBtnActive = computed<boolean>(() => {
-  const urlIsValid = !!newShortcutURL.value && DOMAIN_RE.test(newShortcutURL.value)
+  const urlIsValid = !!newShortcutURL.value && HOSTNAME_RE.test(newShortcutURL.value)
   const containerIsValid = newShortcutContainerId.value !== 'none'
   return urlIsValid || containerIsValid
 })
@@ -129,7 +129,7 @@ const shortcuts = computed<NewTabShortcut[]>(() => {
       part = part.trim()
 
       // Url?
-      const domain = DOMAIN_RE.exec(part)?.[1]
+      const domain = HOSTNAME_RE.exec(part)?.[1]
       if (domain) {
         shortcut.url = part
         const favicon = Favicons.reactive.byDomains[domain]
@@ -231,7 +231,7 @@ function onAddBr() {
   newShortcutContainerId.value = 'none'
   Popups.reactive.newTabShortcutsPopup.rawShortcuts = rawShortcuts
 
-  if (Info.isSidebar) panel.reactive.newTabBtns = Utils.cloneArray(panel.newTabBtns)
+  if (Info.isSidebar) panel.reactive.newTabBtns = Utils.clone(panel.newTabBtns)
   if (Info.isSidebar) Sidebar.saveSidebar(1000)
   else SidebarConf.saveSidebarConfig(1000)
 }
@@ -269,7 +269,7 @@ function onAdd() {
   newShortcutURL.value = ''
   newShortcutContainerId.value = 'none'
 
-  if (Info.isSidebar) panel.reactive.newTabBtns = Utils.cloneArray(panel.newTabBtns)
+  if (Info.isSidebar) panel.reactive.newTabBtns = Utils.clone(panel.newTabBtns)
   if (Info.isSidebar) Sidebar.saveSidebar(1000)
   else SidebarConf.saveSidebarConfig(1000)
 }
@@ -296,7 +296,7 @@ function shortcutUp(index: number) {
 
   panel.newTabBtns = Utils.clone(rawShortcuts)
 
-  if (Info.isSidebar) panel.reactive.newTabBtns = Utils.cloneArray(panel.newTabBtns)
+  if (Info.isSidebar) panel.reactive.newTabBtns = Utils.clone(panel.newTabBtns)
   if (Info.isSidebar) Sidebar.saveSidebar(1000)
   else SidebarConf.saveSidebarConfig(1000)
 }
@@ -317,7 +317,7 @@ function shortcutDown(index: number): void {
 
   panel.newTabBtns = Utils.clone(rawShortcuts)
 
-  if (Info.isSidebar) panel.reactive.newTabBtns = Utils.cloneArray(panel.newTabBtns)
+  if (Info.isSidebar) panel.reactive.newTabBtns = Utils.clone(panel.newTabBtns)
   if (Info.isSidebar) Sidebar.saveSidebar(1000)
   else SidebarConf.saveSidebarConfig(1000)
 }
@@ -334,7 +334,7 @@ function removeShortcut(index: number): void {
 
   panel.newTabBtns = Utils.clone(rawShortcuts)
 
-  if (Info.isSidebar) panel.reactive.newTabBtns = Utils.cloneArray(panel.newTabBtns)
+  if (Info.isSidebar) panel.reactive.newTabBtns = Utils.clone(panel.newTabBtns)
   if (Info.isSidebar) Sidebar.saveSidebar(1000)
   else SidebarConf.saveSidebarConfig(1000)
 }
@@ -399,7 +399,7 @@ function onSaveEdit() {
   newShortcutURL.value = ''
   newShortcutContainerId.value = 'none'
 
-  if (Info.isSidebar) panel.reactive.newTabBtns = Utils.cloneArray(panel.newTabBtns)
+  if (Info.isSidebar) panel.reactive.newTabBtns = Utils.clone(panel.newTabBtns)
   if (Info.isSidebar) Sidebar.saveSidebar(1000)
   else SidebarConf.saveSidebarConfig(1000)
 }

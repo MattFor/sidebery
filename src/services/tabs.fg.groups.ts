@@ -112,7 +112,10 @@ export async function groupTabs(tabIds: ID[], conf?: T.NewGroupConfig): Promise<
   if (!Utils.isTabsPanel(panel)) return
 
   // Find index and create group tab
-  Tabs.setNewTabPosition(tabs[0].index, tabs[0].parentId, tabs[0].panelId)
+  Tabs.newTabPropsByIndex.set(tabs[0].index, {
+    parentId: tabs[0].parentId,
+    panelId: tabs[0].panelId,
+  })
   const groupTab = await browser.tabs.create({
     active: !!conf.active,
     cookieStoreId: tabs[0].cookieStoreId,
@@ -207,10 +210,10 @@ export async function getGroupInfo(groupTabId: ID): Promise<T.GroupInfo | null> 
     if (tab.isGroup) subGroupLvl = tab.lvl
 
     const tabInfo = getGroupedTabInfo(tab, groupTab)
-    const domain = Utils.getDomainOf(tab.url)
+    const domain = Utils.getHostname(tab.url)
     if (tabInfo.favIconUrl && domain) {
       out.favicons[domain] = tabInfo.favIconUrl
-      delete tabInfo.favIconUrl
+      tabInfo.favIconUrl = undefined
     }
     out.tabs.push(tabInfo)
   }
@@ -283,7 +286,7 @@ export function updateGroupOrItsChild(groupTab: T.Tab, childId = NOID, delay = 5
   // On full update
   if (fullUpdate) {
     // Remove childIds
-    if (updInfo.childIds) delete updInfo.childIds
+    if (updInfo.childIds) updInfo.childIds = undefined
   }
 
   // On children update
@@ -296,8 +299,8 @@ export function updateGroupOrItsChild(groupTab: T.Tab, childId = NOID, delay = 5
   updInfo.timerId = setTimeout(() => {
     // Check target tab
     if (groupTab.discarded || !Tabs.byId[groupTab.id]) {
-      delete updInfo.childIds
-      delete updInfo.timerId
+      updInfo.childIds = undefined
+      updInfo.timerId = undefined
       return
     }
 
@@ -305,8 +308,8 @@ export function updateGroupOrItsChild(groupTab: T.Tab, childId = NOID, delay = 5
     if (updInfo.childIds) updateGroupChildren(groupTab, updInfo.childIds)
     else updateGroup(groupTab)
 
-    delete updInfo.childIds
-    delete updInfo.timerId
+    updInfo.childIds = undefined
+    updInfo.timerId = undefined
   }, delay)
 }
 

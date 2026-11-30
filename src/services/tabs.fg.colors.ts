@@ -1,20 +1,8 @@
 import { NOID } from 'src/defaults'
 import * as Utils from 'src/utils'
-import * as Containers from 'src/services/containers'
+import * as Containers from 'src/services/containers.fg'
 import * as Settings from 'src/services/settings'
 import * as Tabs from 'src/services/tabs.fg'
-
-const CONTAINER_COLORS: Record<string, string> = {
-  blue: '#37adff',
-  turquoise: '#00c79a',
-  cyan: '#00c79a',
-  green: '#51cd00',
-  yellow: '#ffcb00',
-  orange: '#ff9f00',
-  red: '#ff613d',
-  pink: '#ff4bda',
-  purple: '#af51f5',
-}
 
 export function colorizeTabs(): void {
   for (const tab of Tabs.list) {
@@ -37,12 +25,12 @@ export function colorizeTab(tabId: ID): void {
 
   let srcStr, color
   if (Settings.state.colorizeTabsSrc === 'domain') {
-    srcStr = Utils.getDomainOf(tab.url)
+    srcStr = Utils.getHostname(tab.url)
     color = Utils.colorFromString(srcStr, 60)
   } else {
     const container = Containers.reactive.byId[tab.cookieStoreId]
     if (container) {
-      color = CONTAINER_COLORS[container.color]
+      color = Containers.colorsByName[container.color]
     } else {
       color = null
     }
@@ -65,7 +53,7 @@ export function colorizeBranch(rootId: ID): void {
   if (Settings.state.colorizeTabsBranchesSrc === 'url') {
     srcStr = rootTab.url
   } else {
-    srcStr = Utils.getDomainOf(rootTab.url)
+    srcStr = Utils.getHostname(rootTab.url)
   }
 
   const color = Utils.colorFromString(srcStr, 60)

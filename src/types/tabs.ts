@@ -33,14 +33,15 @@ export interface Tab extends NativeTab {
   reopened?: boolean
   internal?: boolean
   isGroup: boolean
-  reopening?: { id: ID }
-  reopenInContainer?: string
+  reopening?: { newId: ID }
+  reopenOnFirstRequestInContainer?: string
   customTitle?: string
   customColor?: string
   moving?: boolean
   removing?: boolean
   flashAnimationTimeout?: number
   lastActivity?: number
+  el?: HTMLElement
 
   reactive: ReactiveTabProps
   sessionData?: TabSessionData
@@ -49,6 +50,10 @@ export interface Tab extends NativeTab {
   favImgEl?: HTMLImageElement
   favSvgUseEl?: SVGElement
   flashFxEl?: HTMLElement
+  stickyTitleEl?: HTMLElement
+  stickyFavImgEl?: HTMLImageElement
+  stickyFavSvgUseEl?: SVGElement
+  stickyFlashFxEl?: HTMLElement
 
   checkingSessionRestore?: Promise<boolean>
   resolveSessionRestoreDetection?: (isSessionRestore: boolean) => void
@@ -138,10 +143,13 @@ export interface ActiveTabsHistory {
   actTabs: ID[]
 }
 
-export interface NewTabPosition {
-  parent: ID
-  panel: ID
+export interface NewTabPredefinedProps {
+  parentId: ID
+  panelId: ID
   unread?: boolean
+  customColor?: string
+  customTitle?: string
+  reopenedTab?: Tab
 }
 
 export interface GroupPageInitData {

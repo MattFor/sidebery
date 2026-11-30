@@ -24,6 +24,10 @@
   :data-colorized-branches="Settings.state.colorizeTabsBranches"
   :data-syncing="Sync.reactive.syncing"
   :data-new-tab-btns="Settings.state.showNewTabBtns"
+  :data-sticky-tabs-layout="Settings.state.stickyAncestorTabsLayout"
+  :data-tabs-multiline-title="Settings.tabsMultiLineTitle"
+  :data-tabs-title-br="Settings.state.tabsTitleLinesBr"
+  :style="{ '--tabs-title-lines-max': Settings.tabsTitleLinesMax }"
   @dragend="DnD.onDragEnd"
   @dragenter="DnD.onDragEnter"
   @dragleave="DnD.onDragLeave"
@@ -257,7 +261,7 @@ function onFocusIn(e: FocusEvent): void {
 }
 
 function onFocusOut(e: FocusEvent): void {
-  if ((e as MozFocusEvent).explicitOriginalTarget === e.target && !DnD.reactive.isStarted) {
+  if ((e as MozFocusEvent).explicitOriginalTarget === e.target && !DnD.isStarted) {
     if (Menu.isOpen) Menu.close()
     Selection.resetSelection()
     if (Sidebar.reactive.hiddenPanelsPopup) Sidebar.closeHiddenPanelsPopup(true)
@@ -278,7 +282,7 @@ function onDocumentKeydown(e: KeyboardEvent): void {
 
   // Paste
   if (e.code === 'KeyV' && (Info.reactive.os === 'mac' ? e.metaKey : e.ctrlKey)) {
-    if (e.target instanceof HTMLInputElement) return
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
 
     let actPanel
     if (Sidebar.subPanelActive) actPanel = Sidebar.subPanels.bookmarks

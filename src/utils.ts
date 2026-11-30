@@ -224,11 +224,43 @@ export function dateTimeTemplate(str: string, msOrDate: number | Date): string {
 }
 
 /**
- * Get domain of the url
+ * Get hostname of the url
  */
-export function getDomainOf(url: string): string {
+export function getHostname(url: string): string {
   if (!url) return url
-  return D.DOMAIN_RE.exec(url)?.[1] ?? url
+  return D.HOSTNAME_RE.exec(url)?.[1] ?? url
+}
+
+/**
+ * Get domain of the hostname
+ */
+export function getDomain(hostname: string, withPubSuffix: boolean, depth: number): string {
+  if (!withPubSuffix && depth === 0) return ''
+  if (withPubSuffix && depth === -1) return hostname
+  if (withPubSuffix && depth === 1) {
+    try {
+      const result = browser.publicSuffix?.getDomain(hostname)
+      if (result) return result
+    } catch {
+      // noop
+    }
+  }
+  let pubSuffix
+  try {
+    pubSuffix = browser.publicSuffix?.getKnownSuffix(hostname) ?? undefined
+  } catch {
+    // noop
+  }
+  let s = pubSuffix ? hostname.length - pubSuffix.length - 1 : hostname.lastIndexOf('.')
+  let e = withPubSuffix ? hostname.length : s
+  if (e < 0) e = 0
+  if (depth < 0) depth = 127
+  while (s > 0 && depth-- > 0) {
+    s = hostname.lastIndexOf('.', s - 1)
+  }
+  if (s < -1) s = -1
+  else if (s > e) s = e - 1
+  return hostname.slice(s + 1, e)
 }
 
 export function sameStart(a: string, b: string, limit: number) {
@@ -609,48 +641,150 @@ export function getGroupName(groupUrl: string): string | undefined {
   }
 }
 
-/**
- * Clone Array
- */
-export function cloneArray<T>(arr: readonly T[]): T[] {
-  const out: T[] = []
-  for (const item of arr) {
-    if (Array.isArray(item)) {
-      out.push(cloneArray<T>(item) as unknown as T)
-    } else if (typeof item === 'object' && item !== null) {
-      out.push(cloneObject(item))
-    } else {
-      out.push(item)
+export function compare(a: any, b: any): boolean {
+  const checked = new WeakMap<any, any>()
+  return _compare(a, b, checked)
+}
+function _compare(a: any, b: any, checked: WeakMap<any, any>): boolean {
+  if (a === null && b === null) return true
+  if (a === undefined && b === undefined) return true
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a === b) return true
+    if (checked.has(a) && checked.get(a) === b) return true
+    checked.set(a, b)
+    if (a.length !== b.length) return false
+    else {
+      for (let i = a.length; i--;) {
+        if (!_compare(a[i], b[i], checked)) return false
+      }
+      return true
     }
   }
-  return out
+  if (a instanceof Set && b instanceof Set) {
+    if (a === b) return true
+    if (a.size !== b.size) return false
+    else return a.difference(b).size === 0
+  }
+  if (a instanceof Map && b instanceof Map) {
+    if (a === b) return true
+    if (a.size !== b.size) return false
+    else {
+      if (checked.has(a) && checked.get(a) === b) return true
+      checked.set(a, b)
+      for (const key of a.keys()) {
+        // No deep comparing of key
+        if (!b.has(key)) return false
+        if (!_compare(a.get(key), b.get(key), checked)) return false
+      }
+      return true
+    }
+  }
+  if (a instanceof RegExp && b instanceof RegExp) {
+    return a.source === b.source && a.flags === b.flags
+  }
+  if (a instanceof Date && b instanceof Date) {
+    return a.getTime() === b.getTime()
+  }
+  if (
+    a instanceof Object &&
+    b instanceof Object &&
+    typeof a === 'object' &&
+    typeof b === 'object'
+  ) {
+    if (a === b) return true
+    if (checked.has(a) && checked.get(a) === b) return true
+    checked.set(a, b)
+    const aKeys = Object.keys(a)
+    const bKeys = Object.keys(b)
+    if (aKeys.length !== bKeys.length) return false
+    else {
+      for (const key of aKeys) {
+        if (bKeys.indexOf(key) === -1) return false
+        if (!_compare(a[key], b[key], checked)) return false
+      }
+      return true
+    }
+  }
+  if (typeof a === typeof b) return a === b
+  return false
 }
 
 /**
- * Clone Object
+ * Clone (Not all types, check impl)
  */
-export function cloneObject<T extends object>(obj: T): T {
-  const out = {} as T
-  for (const prop of Object.keys(obj) as (keyof T)[]) {
-    if (Array.isArray(obj[prop])) {
-      out[prop] = cloneArray(obj[prop] as unknown[]) as T[keyof T]
-    } else if (typeof obj[prop] === 'object' && obj[prop] !== null) {
-      out[prop] = cloneObject(obj[prop] as object) as T[keyof T]
-    } else {
-      out[prop] = obj[prop] as T[keyof T]
+export function clone<T extends any[] | Record<any, any> | Map<any, any> | Set<any>>(v: T): T {
+  const cloned = new WeakMap<any, any>()
+  return cloneAny(v, cloned) as T
+}
+function cloneAny<T>(v: T, cloned: WeakMap<any, any>) {
+  if (v === null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') {
+    return v
+  }
+  if (Array.isArray(v)) return cloneArray(v, cloned) as T
+  if (v instanceof Set) return cloneSet(v, cloned) as T
+  if (v instanceof Map) return cloneMap(v, cloned) as T
+  if (v instanceof RegExp) return new RegExp(v.source, v.flags)
+  if (v instanceof Date) return new Date(v.getTime())
+  if (v instanceof URL) return new URL(v.href)
+  if (v instanceof Promise) return v
+  if (v instanceof Error) return v
+  if (v instanceof Function) return v
+  if (v instanceof Object) {
+    if (Object.getPrototypeOf(v) === Object.prototype) return cloneObject(v, cloned) as T
+    if (v) return cloneInstance(v, cloned) as T
+  }
+}
+function cloneArray(src: any[], cloned: WeakMap<any, any>): any[] {
+  const dst: any[] = []
+  if (cloned.has(src)) return cloned.get(src)
+  cloned.set(src, dst)
+  for (const v of src) {
+    dst.push(cloneAny(v, cloned))
+  }
+  return dst
+}
+function cloneSet(src: Set<any>, cloned: WeakMap<any, any>): Set<any> {
+  const dst = new Set()
+  if (cloned.has(src)) return cloned.get(src)
+  cloned.set(src, dst)
+  for (const v of src) {
+    dst.add(cloneAny(v, cloned))
+  }
+  return dst
+}
+function cloneMap(src: Map<any, any>, cloned: WeakMap<any, any>): Map<any, any> {
+  const dst = new Map()
+  if (cloned.has(src)) return cloned.get(src)
+  cloned.set(src, dst)
+  for (const [k, v] of src) {
+    const dstK = cloneAny(k, cloned)
+    if (dstK === undefined) continue
+    const dstV = cloneAny(v, cloned)
+    dst.set(dstK, dstV)
+  }
+  return dst
+}
+function cloneObject(src: Record<any, any>, cloned: WeakMap<any, any>): Record<any, any> {
+  const dst: Record<any, any> = {}
+  if (cloned.has(src)) return cloned.get(src)
+  cloned.set(src, dst)
+  for (const k of Object.keys(src)) {
+    dst[k] = cloneAny(src[k], cloned)
+  }
+  return dst
+}
+function cloneInstance<T extends object>(src: T, cloned: WeakMap<any, any>): T {
+  const dst = Object.create(Object.getPrototypeOf(src)) as T
+  if (cloned.has(src)) return cloned.get(src)
+  cloned.set(src, dst)
+  for (const key of Reflect.ownKeys(src)) {
+    const desc = Reflect.getOwnPropertyDescriptor(src, key)
+    if (desc) {
+      if (desc.value) desc.value = cloneAny(desc.value, cloned) as typeof desc.value
+      Reflect.defineProperty(dst, key, desc)
     }
   }
-  return out
-}
-
-export function clone<T>(value: T): T {
-  if (Array.isArray(value)) {
-    return cloneArray(value) as T
-  } else if (typeof value === 'object' && value !== null) {
-    return cloneObject(value)
-  } else {
-    return value
-  }
+  return dst
 }
 
 /**
@@ -713,7 +847,7 @@ export function restoreUrl(url?: string): string | undefined {
 }
 
 export function recreateNormalizedObject<T extends object>(obj: Partial<T>, defaults: T): T {
-  const result = structuredClone(defaults)
+  const result = clone(defaults)
   for (const key of Object.keys(defaults) as (keyof T)[]) {
     if (obj[key] !== undefined) result[key] = obj[key]
   }
@@ -721,7 +855,7 @@ export function recreateNormalizedObject<T extends object>(obj: Partial<T>, defa
 }
 
 export function normalizeObject<T extends object>(obj: T, defaults: T): void {
-  const clonedDefaults = structuredClone(defaults)
+  const clonedDefaults = clone(defaults)
   for (const key of Object.keys(clonedDefaults) as (keyof T)[]) {
     if (obj[key] === undefined) obj[key] = clonedDefaults[key]
   }
@@ -906,7 +1040,7 @@ export function decodePunycode(input: string): string {
   // Main decoding loop: start just after the last delimiter if any basic code
   // points were copied; start at the beginning otherwise.
 
-  for (let index = basic > 0 ? basic + 1 : 0; index < inputLength /* no final expression */; ) {
+  for (let index = basic > 0 ? basic + 1 : 0; index < inputLength /* no final expression */;) {
     // `index` is the index of the next character to be consumed.
     // Decode a generalized variable-length integer into `delta`,
     // which gets added to `i`. The overflow checking is easier

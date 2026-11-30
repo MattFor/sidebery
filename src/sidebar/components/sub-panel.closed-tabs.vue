@@ -15,7 +15,6 @@
         @mouseup="onTabMouseUp($event, rmt)"
         @contextmenu="onTabContextMenu")
         .body
-          .flash-fx
           .fav(@dragstart.stop.prevent)
             svg.fav-icon(v-if="!rmt.favIconUrl"): use(:href="rmt.favPlaceholder")
             img.fav-icon(v-if="rmt.favIconUrl" :src="rmt.favIconUrl" draggable="false")
@@ -24,7 +23,7 @@
             @mousedown="onBranchMouseDown($event, rmt)"
             @mouseup="onBranchMouseUp($event, rmt)")
             svg: use(href="#icon_tree_struct")
-          .container-mark(v-if="rmt.containerColor" :data-color="rmt.containerColor")
+          .container-mark(v-if="rmt.containerColor" :data-container-color="rmt.containerColor")
   .nothing-placeholder(v-if="Tabs.reactive.recentlyRemovedLen === 0")
     .msg {{translate('panel.nothing')}}
 </template>
