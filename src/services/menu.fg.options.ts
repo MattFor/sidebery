@@ -124,7 +124,11 @@ export const menuOptions: Record<string, () => MenuOption | MenuOption[] | undef
       onAltClick: () => {
         if (Settings.state.newTabMiddleClickAction === 'new_child') {
           const actTab = Tabs.byId[Tabs.activeId]
-          if (actTab && !actTab.pinned && actTab.panelId === panel.id) {
+          if (
+            actTab &&
+            (actTab.panelId === panel.id ||
+              (actTab.pinned && Settings.state.pinnedTabsPosition !== 'panel'))
+          ) {
             Tabs.createChildTab(actTab.id)
           } else {
             Tabs.createTabInPanel(panel)
@@ -170,7 +174,11 @@ export const menuOptions: Record<string, () => MenuOption | MenuOption[] | undef
         onAltClick: () => {
           if (Settings.state.newTabMiddleClickAction === 'new_child') {
             const actTab = Tabs.byId[Tabs.activeId]
-            if (actTab && !actTab.pinned && actTab.panelId === panel.id) {
+            if (
+              actTab &&
+              (actTab.panelId === panel.id ||
+                (actTab.pinned && Settings.state.pinnedTabsPosition !== 'panel'))
+            ) {
               Tabs.createChildTab(actTab.id, undefined, c.id)
             } else {
               Tabs.createTabInPanel(panel, { cookieStoreId: c.id })

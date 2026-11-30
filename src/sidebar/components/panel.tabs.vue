@@ -191,7 +191,9 @@ function onDoubleClick(e: MouseEvent) {
   if (da === 'tab') {
     Tabs.createTabInPanel(props.panel, { position: Settings.state.tabsPanelDoubleClickTabPos })
   } else if (da === 'collapse') {
-    const topLvlTabs = props.panel.tabs.filter(t => t.lvl === 0)
+    const pinnedTabs =
+      Settings.state.pinnedTabsPosition === 'panel' ? props.panel.pinnedTabs : Tabs.pinned
+    const topLvlTabs = [...pinnedTabs, ...props.panel.tabs.filter(t => t.lvl === 0)]
     if (topLvlTabs.length) Tabs.foldAllInactiveBranches(topLvlTabs)
   } else if (da === 'undo') {
     Tabs.undoRmTab()

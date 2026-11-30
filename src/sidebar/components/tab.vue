@@ -141,6 +141,7 @@ onMounted(() => {
 
 function shouldBeConvertedToGroup(): boolean {
   return (
+    !tab.pinned &&
     tab.isParent &&
     !tab.folded &&
     !tab.isGroup &&
@@ -395,7 +396,7 @@ function longClickFeedback(e: MouseEvent) {
   else if (action === 'mute') Tabs.remuteTabs([tab.id])
   else if (action === 'clear_cookies') Tabs.clearTabsCookies([tab.id])
   else if (action === 'new_after') Tabs.createTabAfter(tab.id)
-  else if (action === 'new_child' && !tab.pinned) Tabs.createChildTab(tab.id)
+  else if (action === 'new_child') Tabs.createChildTab(tab.id)
   else if (action === 'edit_title' && !tab.pinned) Tabs.editTabTitle([tab.id])
   else noop = true
 
@@ -511,7 +512,7 @@ function onDoubleClick(): void {
   else if (dc === 'clear_cookies') Tabs.clearTabsCookies([tab.id])
   else if (dc === 'exp' && tab.isParent) Tabs.toggleBranch(tab.id)
   else if (dc === 'new_after') Tabs.createTabAfter(tab.id)
-  else if (dc === 'new_child' && !tab.pinned) Tabs.createChildTab(tab.id)
+  else if (dc === 'new_child') Tabs.createChildTab(tab.id)
   else if (dc === 'close') {
     if (shouldBeConvertedToGroup()) convertToGroup()
     else Tabs.removeTabs([tab.id])

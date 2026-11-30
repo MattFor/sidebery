@@ -777,7 +777,9 @@ function collapseAll(): void {
 
   // Tabs
   if (Utils.isTabsPanel(activePanel)) {
-    const tabs: T.Tab[] = []
+    const pinnedTabs =
+      Settings.state.pinnedTabsPosition === 'panel' ? activePanel.pinnedTabs : Tabs.pinned
+    const tabs: T.Tab[] = [...pinnedTabs]
     for (const rTab of activePanel.tabs) {
       const tab = Tabs.byId[rTab.id]
       if (tab && tab.lvl === 0) tabs.push(tab)

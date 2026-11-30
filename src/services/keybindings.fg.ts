@@ -468,8 +468,16 @@ function onKeyActivate(): void {
   if (!Selection.isSet()) {
     const activePanel = Sidebar.panelsById[Sidebar.activePanelId]
     // Select active tab
-    if (Utils.isTabsPanel(activePanel) && activePanel.tabs.length) {
-      const activeTab = Tabs.list.find(t => t.active && t.panelId === activePanel.id)
+    if (
+      Utils.isTabsPanel(activePanel) &&
+      (activePanel.tabs.length || activePanel.pinnedTabs.length)
+    ) {
+      const activeTab = Tabs.list.find(
+        t =>
+          t.active &&
+          (t.panelId === activePanel.id ||
+            (t.pinned && Settings.state.pinnedTabsPosition !== 'panel'))
+      )
       if (activeTab) Selection.selectTab(activeTab.id)
     }
   }
@@ -1006,7 +1014,12 @@ function onKeyFoldInactiveBranches(): void {
   const activePanel = Sidebar.panelsById[Sidebar.activePanelId]
   if (!Utils.isTabsPanel(activePanel)) return
 
-  Tabs.foldAllInactiveBranches(activePanel.tabs.map(rt => Tabs.byId[rt.id] as T.Tab) ?? [])
+  const pinnedTabs =
+    Settings.state.pinnedTabsPosition === 'panel' ? activePanel.pinnedTabs : Tabs.pinned
+  Tabs.foldAllInactiveBranches([
+    ...pinnedTabs,
+    ...(activePanel.tabs.map(rt => Tabs.byId[rt.id] as T.Tab) ?? []),
+  ])
 }
 
 function onKeyTabsIndent(): void {
@@ -1109,6 +1122,7 @@ function onKeyTabsOutdent(): void {
         break
       }
     }
+    if (!parentTab) parentTab = Tabs.byId[tab.parentId]
     if (!parentTab) continue
     if (selected.includes(parentTab.id)) {
       // Update custom color for tab
@@ -1189,7 +1203,7 @@ async function onKeyMoveTabs(dir: 1 | -1) {
     toMove.push(tab)
     toMoveById[tab.id] = tab
 
-    if (tab.isParent) {
+    if (tab.isParent && !tab.pinned) {
       for (let t, i = tab.index + 1; i < Tabs.list.length; i++) {
         t = Tabs.list[i]
         if (t.lvl <= tab.lvl) break
@@ -1352,6 +1366,11 @@ function onKeyNewTabAsFirstChild(): void {
   const activeTab = Tabs.list.find(t => t.active)
   if (!activeTab) return
 
+  if (activeTab.pinned) {
+    Tabs.createChildTab(activeTab.id)
+    return
+  }
+
   Tabs.setNewTabPosition(activeTab.index + 1, activeTab.id, activeTab.panelId)
   browser.tabs.create({
     index: activeTab.index + 1,
@@ -1364,6 +1383,11 @@ function onKeyNewTabAsFirstChild(): void {
 function onKeyNewTabAsLastChild(): void {
   const activeTab = Tabs.list.find(t => t.active)
   if (!activeTab) return
+
+  if (activeTab.pinned) {
+    Tabs.createChildTab(activeTab.id)
+    return
+  }
 
   let index = activeTab.index + 1
   for (let t; index < Tabs.list.length; index++) {

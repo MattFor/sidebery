@@ -241,7 +241,11 @@ function onNewTabMouseUp(e: MouseEvent, btn?: NewTabBtn): void {
     if (e.ctrlKey) {
       Mouse.blockWheel()
       const actTab = Tabs.byId[Tabs.activeId]
-      if (actTab && !actTab.pinned && actTab.panelId === props.panel.id) {
+      if (
+        actTab &&
+        (actTab.panelId === props.panel.id ||
+          (actTab.pinned && Settings.state.pinnedTabsPosition !== 'panel'))
+      ) {
         Tabs.createChildTab(actTab.id, btn?.url, btn?.containerId)
       } else {
         Tabs.createTabInPanel(props.panel, newTabConf)
@@ -263,7 +267,11 @@ function onNewTabMouseUp(e: MouseEvent, btn?: NewTabBtn): void {
   else if (e.button === 1) {
     if (Settings.state.newTabMiddleClickAction === 'new_child') {
       const actTab = Tabs.byId[Tabs.activeId]
-      if (actTab && !actTab.pinned && actTab.panelId === props.panel.id) {
+      if (
+        actTab &&
+        (actTab.panelId === props.panel.id ||
+          (actTab.pinned && Settings.state.pinnedTabsPosition !== 'panel'))
+      ) {
         Tabs.createChildTab(actTab.id, btn?.url, btn?.containerId)
       } else {
         Tabs.createTabInPanel(props.panel, newTabConf)

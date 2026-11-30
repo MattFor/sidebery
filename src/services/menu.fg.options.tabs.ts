@@ -337,8 +337,8 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
       option.inactive = true
     }
     if (selLen === 1 && firstTab.isParent) option.inactive = false
-    if (selLen === 1 && firstTab.lvl > 0) option.inactive = false
-    if (!Settings.state.tabsTree || firstTab.pinned) option.inactive = true
+    if (selLen === 1 && (firstTab.lvl > 0 || firstTab.parentId !== D.NOID)) option.inactive = false
+    if (!Settings.state.tabsTree || (firstTab.pinned && !firstTab.isParent)) option.inactive = true
     if (!Settings.state.ctxMenuRenderInact && option.inactive) return
     return option
   },
@@ -371,7 +371,7 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
     }
     const firstTab = Tabs.byId[Selection.getFirst()]
     if (!firstTab) return
-    if (firstTab.pinned) option.inactive = true
+    if (firstTab.pinned && !firstTab.isParent) option.inactive = true
     if (!Settings.state.ctxMenuRenderInact && option.inactive) return
     return option
   },
@@ -384,9 +384,7 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
     }
     const hasDescendants = Selection.ids().some(tabId => {
       const tab = Tabs.byId[tabId]
-      if (!tab) return false
-      const nextTab = Tabs.list[tab.index + 1]
-      return nextTab && nextTab.parentId === tab.id
+      return !!tab?.isParent
     })
     if (!hasDescendants) option.inactive = true
     if (!Settings.state.ctxMenuRenderInact && option.inactive) return
@@ -805,11 +803,13 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
     if (!Settings.state.tabsTree) return
 
     const panelTabs = panel.tabs ?? []
+    const pinnedTabs =
+      Settings.state.pinnedTabsPosition === 'panel' ? panel.pinnedTabs : Tabs.pinned
     const option: MenuOption = {
       label: translate('menu.tabs_panel.collapse_inact_branches'),
       icon: 'icon_collapse_all',
       onClick: () => {
-        const tabs: Tab[] = []
+        const tabs: Tab[] = [...pinnedTabs]
         for (const rTab of panelTabs) {
           const tab = Tabs.byId[rTab.id]
           if (tab && tab.lvl === 0) tabs.push(tab)
@@ -817,7 +817,9 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
         Tabs.foldAllInactiveBranches(tabs)
       },
     }
-    if (panelTabs.length < 3) option.inactive = true
+    if (panelTabs.length < 3 && !pinnedTabs.some(t => t.isParent && !t.folded)) {
+      option.inactive = true
+    }
     if (!Settings.state.ctxMenuRenderInact && option.inactive) return
     return option
   },
