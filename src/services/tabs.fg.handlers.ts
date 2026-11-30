@@ -55,7 +55,27 @@ export function resetTabsListeners(): void {
   browser.tabs.onDetached.removeListener(onTabDetached)
   browser.tabs.onAttached.removeListener(onTabAttached)
   browser.tabs.onActivated.removeListener(onTabActivated)
+  movedParentBranches.clear()
   listenersAreSet = false
+}
+
+interface MovedParentBranch {
+  time: number
+  childIds: ID[]
+  folded: boolean
+}
+const movedParentBranches = new Map<ID, MovedParentBranch>()
+
+function rememberMovedParentBranch(tabId: ID, childIds: ID[], folded: boolean): void {
+  movedParentBranches.set(tabId, { time: Date.now(), childIds, folded })
+}
+
+function consumeMovedParentBranch(tabId: ID): MovedParentBranch | undefined {
+  const entry = movedParentBranches.get(tabId)
+  if (!entry) return
+  movedParentBranches.delete(tabId)
+  if (entry.time + 1000 <= Date.now()) return
+  return entry
 }
 
 let waitForOtherReopenedTabsTimeout: number | undefined
@@ -990,10 +1010,19 @@ function onTabUpdated(tabId: ID, change: browser.tabs.ChangeInfo, nativeTab: Nat
     if (Utils.isTabsPanel(panel)) {
       // Tab unpinning wasn't handled, do it here
       if (!tab.unpinning) {
-        const startIndex = panel.startTabIndex
+        const relGroupTab = Tabs.byId[tab.relGroupId]
+        const oldIndex = tab.index
+        let dstIndex = panel.startTabIndex - 1
+        // Place unpinned parent right before its first child so its branch stays intact
+        if (!relGroupTab && Settings.state.tabsTree && tab.isParent) {
+          const firstChild = Tabs.list.find(
+            t => !t.pinned && t.panelId === panel.id && t.parentId === tab.id
+          )
+          if (firstChild) dstIndex = firstChild.index - 1
+        }
         tab.dstPanelId = tab.panelId = panel.id
-        Tabs.list.splice(tab.index, 1)
-        Tabs.list.splice(startIndex - 1, 0, tab)
+        Tabs.list.splice(oldIndex, 1)
+        Tabs.list.splice(dstIndex, 0, tab)
         Tabs.updateTabsIndexes()
         Sidebar.recalcTabsPanels()
         if (Settings.state.tabsTree && tab.isParent) {
@@ -1013,22 +1042,24 @@ function onTabUpdated(tabId: ID, change: browser.tabs.ChangeInfo, nativeTab: Nat
           }
           Tabs.updateTabsTree()
         }
-        Sidebar.recalcVisibleTabs(tab.panelId)
+        if (Settings.state.pinnedTabsPosition !== 'panel') Sidebar.recalcVisibleTabs()
+        else Sidebar.recalcVisibleTabs(tab.panelId)
         if (Settings.state.hideFoldedTabs) Tabs.updateNativeTabsVisibility()
 
-        const relGroupTab = Tabs.byId[tab.relGroupId]
         if (relGroupTab) {
           Tabs.replaceRelGroupWithPinnedTab(relGroupTab, tab)
-        } else {
+        } else if (dstIndex !== oldIndex) {
           tab.moving = true
           browser.tabs
-            .move(tabId, { index: startIndex - 1 })
+            .move(tabId, { index: dstIndex })
             .catch(err => {
               Logs.err('Tabs.onTabUpdated: Cannot move unpinned tab:', err)
             })
             .finally(() => {
               tab.moving = undefined
             })
+        } else {
+          Tabs.saveTabData(tab.id)
         }
       }
       if (nativeTab.active) Sidebar.activatePanel(panel.id)
@@ -1067,10 +1098,38 @@ function onTabUpdated(tabId: ID, change: browser.tabs.ChangeInfo, nativeTab: Nat
       }
     }
 
+    // Restore children detached during Firefox's pre-pin move event
+    const movedBranch = consumeMovedParentBranch(tab.id)
+    let restoredChildren = false
+    if (Settings.state.tabsTree && movedBranch) {
+      for (const childId of movedBranch.childIds) {
+        const child = Tabs.byId[childId]
+        if (!child || child.pinned || !Tabs.isSamePinnedScope(tab, child)) continue
+        child.parentId = tab.id
+        restoredChildren = true
+        Tabs.saveTabData(child.id)
+      }
+      if (restoredChildren && movedBranch.folded) {
+        tab.reactive.folded = tab.folded = true
+        Tabs.saveTabData(tab.id)
+      }
+    }
+
     Sidebar.recalcTabsPanels()
     Tabs.updateTabsTree()
     if (panel) Sidebar.recalcVisibleTabs(panelId)
     if (prevPanel && panelId !== prevPanelId) Sidebar.recalcVisibleTabs(prevPanelId)
+    if (restoredChildren && tab.folded && Settings.state.hideFoldedTabs) {
+      const toHide: ID[] = []
+      Tabs.forEachDescendant(tab, t => {
+        if (t.invisible) toHide.push(t.id)
+      })
+      if (toHide.length) {
+        browser.tabs.hide?.(toHide).catch(err => {
+          Logs.err('Tabs.onTabUpdated: Cannot hide folded pinned branch:', err)
+        })
+      }
+    }
 
     const actualPanel = Sidebar.panelsById[tab.panelId]
 
@@ -1181,6 +1240,7 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
   }
 
   // Try to get removed tab and its panel
+  movedParentBranches.delete(tabId)
   const tab = Tabs.byId[tabId]
   if (!tab) {
     Logs.warn(`Tabs.onTabRemoved: Cannot find tab: ${tabId}`)
@@ -1520,7 +1580,42 @@ function onTabMoved(id: ID, info: browser.tabs.MoveInfo): void {
   // Move tab in tabs array
   const toTab = Tabs.list[info.toIndex]
   const movedTab = Tabs.list[info.fromIndex]
+  let detachedFoldedBranch = false
   if (movedTab && movedTab.id === id) {
+    movedParentBranches.delete(id)
+    // Detach children before moving an unpinned parent away so updateTabsTree cannot adopt intervening tabs
+    if (
+      Settings.state.tabsTree &&
+      !movedTab.pinned &&
+      movedTab.isParent &&
+      info.fromIndex !== info.toIndex
+    ) {
+      const childIds: ID[] = []
+      for (let i = info.fromIndex + 1; i < Tabs.list.length; i++) {
+        const child = Tabs.list[i]
+        if (child.lvl <= movedTab.lvl) break
+        if (child.parentId === movedTab.id) {
+          childIds.push(child.id)
+          child.parentId = movedTab.parentId
+        }
+      }
+      if (childIds.length) {
+        detachedFoldedBranch = movedTab.folded
+        if (info.toIndex < info.fromIndex) {
+          let atPinnedBoundary = true
+          const now = Date.now()
+          for (let i = 0; i < info.toIndex; i++) {
+            const t = Tabs.list[i]
+            const recentlyMoved = t.moveTime !== undefined && t.moveTime + 1000 > now
+            if (!t.pinned && !recentlyMoved) {
+              atPinnedBoundary = false
+              break
+            }
+          }
+          if (atPinnedBoundary) rememberMovedParentBranch(id, childIds, movedTab.folded)
+        }
+      }
+    }
     Tabs.list.splice(info.fromIndex, 1)
   } else {
     Logs.err(`Tabs.onTabMoved: #${id} ${info.fromIndex} > ${info.toIndex}: Not found by index`)
@@ -1573,7 +1668,7 @@ function onTabMoved(id: ID, info: browser.tabs.MoveInfo): void {
     const toTabFolded = toTab.folded
     if (!mvLen) Tabs.updateTabsTree()
 
-    if (toTabFolded !== toTab.folded && Settings.state.hideFoldedTabs) {
+    if ((toTabFolded !== toTab.folded || detachedFoldedBranch) && Settings.state.hideFoldedTabs) {
       nativeTabsVisibilityUpdateNeeded = true
     }
 

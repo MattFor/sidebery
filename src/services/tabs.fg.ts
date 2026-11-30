@@ -1994,35 +1994,54 @@ export function updateTabsTree(startIndex = 0, endIndex = -1): void {
       tab.reactive.lvl = tab.lvl = 0
       tab.invisible = parent.folded
     } else if (parent && !parent.pinned && parent.panelId === tab.panelId) {
-      if (parent.lvl === maxLvl) {
-        parent.reactive.isParent = parent.isParent = false
-        parent.reactive.folded = parent.folded = false
-        tab.parentId = parent.parentId
-        tab.reactive.lvl = tab.lvl = parent.lvl
-        tab.invisible = parent.invisible
-      } else {
-        parent.reactive.isParent = parent.isParent = true
-        tab.reactive.lvl = tab.lvl = parent.lvl + 1
-        tab.invisible = parent.folded || parent.invisible
-      }
-
-      // if prev tab is not parent and with smaller lvl
-      // go back and set lvl and parentId
-      if (prevTab && prevTab.id !== tab.parentId && prevTab.lvl < tab.lvl) {
+      const targetLvl = parent.lvl === maxLvl ? parent.lvl : parent.lvl + 1
+      let blockedByPinnedChild = false
+      // Never steal children of a pinned parent when closing a gap under an unpinned parent
+      if (prevTab && prevTab.id !== tab.parentId && prevTab.lvl < targetLvl) {
         for (let j = tab.index; j--; ) {
           const backTab = Tabs.list[j]
-          if (backTab.pinned) break
-          if (backTab.id === parent.id) break
-          if (backTab.panelId !== tab.panelId) break
-          if (parent.lvl === maxLvl) {
-            backTab.parentId = parent.parentId
-            backTab.reactive.isParent = backTab.isParent = false
-            backTab.reactive.folded = backTab.folded = false
-          } else {
-            backTab.parentId = parent.id
+          if (backTab.pinned || backTab.id === parent.id || backTab.panelId !== tab.panelId) break
+          if (backTab.parentId !== D.NOID && Tabs.byId[backTab.parentId]?.pinned) {
+            blockedByPinnedChild = true
+            break
           }
-          backTab.reactive.lvl = backTab.lvl = tab.lvl
-          backTab.invisible = tab.invisible
+        }
+      }
+      if (blockedByPinnedChild) {
+        tab.parentId = -1
+        tab.reactive.lvl = tab.lvl = 0
+        tab.invisible = false
+      } else {
+        if (parent.lvl === maxLvl) {
+          parent.reactive.isParent = parent.isParent = false
+          parent.reactive.folded = parent.folded = false
+          tab.parentId = parent.parentId
+          tab.reactive.lvl = tab.lvl = parent.lvl
+          tab.invisible = parent.invisible
+        } else {
+          parent.reactive.isParent = parent.isParent = true
+          tab.reactive.lvl = tab.lvl = parent.lvl + 1
+          tab.invisible = parent.folded || parent.invisible
+        }
+
+        // if prev tab is not parent and with smaller lvl
+        // go back and set lvl and parentId
+        if (prevTab && prevTab.id !== tab.parentId && prevTab.lvl < tab.lvl) {
+          for (let j = tab.index; j--; ) {
+            const backTab = Tabs.list[j]
+            if (backTab.pinned) break
+            if (backTab.id === parent.id) break
+            if (backTab.panelId !== tab.panelId) break
+            if (parent.lvl === maxLvl) {
+              backTab.parentId = parent.parentId
+              backTab.reactive.isParent = backTab.isParent = false
+              backTab.reactive.folded = backTab.folded = false
+            } else {
+              backTab.parentId = parent.id
+            }
+            backTab.reactive.lvl = backTab.lvl = tab.lvl
+            backTab.invisible = tab.invisible
+          }
         }
       }
     } else {

@@ -639,4 +639,195 @@ describe('Pinned tabs tree folding', () => {
 
     Tabs.resetTabsListeners()
   })
+
+  test('pinning a parent that moves past unrelated tabs never adopts them', () => {
+    const handlers: Record<string, (...args: any[]) => any> = {}
+    const makeEv = (name: string) => ({
+      addListener: (fn: (...args: any[]) => any) => (handlers[name] = fn),
+      removeListener: vi.fn(),
+    })
+    ;(browser.tabs as any).onCreated = makeEv('onCreated')
+    ;(browser.tabs as any).onUpdated = makeEv('onUpdated')
+    ;(browser.tabs as any).onRemoved = makeEv('onRemoved')
+    ;(browser.tabs as any).onMoved = makeEv('onMoved')
+    ;(browser.tabs as any).onDetached = makeEv('onDetached')
+    ;(browser.tabs as any).onAttached = makeEv('onAttached')
+    ;(browser.tabs as any).onActivated = makeEv('onActivated')
+    const tabsMoveMock = vi.fn(() => Promise.resolve([]))
+    ;(browser.tabs as any).move = tabsMoveMock
+
+    Windows.setCurrentId(10)
+    const panel = setupPanel('p1')
+    const a = addMTab({ id: 1, windowId: 10 })
+    const b = addMTab({ id: 2, windowId: 10 })
+    const p = addMTab({ id: 3, windowId: 10 })
+    const c1 = addMTab({ id: 4, parentId: 3, windowId: 10 })
+    const g1 = addMTab({ id: 5, parentId: 4, windowId: 10 })
+    const c2 = addMTab({ id: 6, parentId: 3, windowId: 10 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+    Tabs.setReady(true)
+    Tabs.setupTabsListeners()
+    tabsUpdateMock.mockClear()
+
+    // Firefox fires tabs.onMoved (to index 0) before tabs.onUpdated ({ pinned: true })
+    handlers.onMoved(p.id, { windowId: 10, fromIndex: 2, toIndex: 0 })
+    handlers.onUpdated(p.id, { pinned: true }, { ...p, pinned: true, index: 0 })
+
+    expect(p.pinned).toBe(true)
+    expect(p.isParent).toBe(true)
+    expect(a.parentId).toBe(-1)
+    expect(a.lvl).toBe(0)
+    expect(b.parentId).toBe(-1)
+    expect(b.lvl).toBe(0)
+    expect(c1.parentId).toBe(p.id)
+    expect(c1.lvl).toBe(0)
+    expect(g1.parentId).toBe(c1.id)
+    expect(g1.lvl).toBe(1)
+    expect(c2.parentId).toBe(p.id)
+    expect(c2.lvl).toBe(0)
+    expect(Tabs.getBranch(p, false).map(t => t.id)).toStrictEqual([4, 5, 6])
+    expect(tabsUpdateMock).not.toHaveBeenCalledWith(a.id, { openerTabId: p.id })
+    expect(tabsUpdateMock).not.toHaveBeenCalledWith(b.id, { openerTabId: p.id })
+
+    // Folding pinned parent hides only its real descendants, never A or B
+    Tabs.foldTabsBranch(p.id)
+    expect(p.folded).toBe(true)
+    expect(p.reactive.branchLen).toBe(3)
+    expect(a.invisible).toBe(false)
+    expect(b.invisible).toBe(false)
+    expect(c1.invisible).toBe(true)
+    expect(g1.invisible).toBe(true)
+    expect(c2.invisible).toBe(true)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([1, 2])
+
+    // Expanding shows the branch again
+    Tabs.expTabsBranch(p.id)
+    expect(p.folded).toBe(false)
+    expect(panel.reactive.visibleTabIds).toStrictEqual([1, 2, 4, 5, 6])
+
+    // Unpinning places P right before its first child so the branch stays intact without adopting A or B
+    handlers.onUpdated(p.id, { pinned: false }, { ...p, pinned: false })
+    expect(p.pinned).toBe(false)
+    expect(p.isParent).toBe(true)
+    expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 3, 4, 5, 6])
+    expect(a.parentId).toBe(-1)
+    expect(b.parentId).toBe(-1)
+    expect(c1.parentId).toBe(p.id)
+    expect(c1.lvl).toBe(1)
+    expect(g1.parentId).toBe(c1.id)
+    expect(g1.lvl).toBe(2)
+    expect(c2.parentId).toBe(p.id)
+    expect(c2.lvl).toBe(1)
+    expect(tabsMoveMock).toHaveBeenCalledWith(p.id, { index: 2 })
+
+    Tabs.resetTabsListeners()
+  })
+
+  test('pinning a folded parent across unrelated tabs or panels preserves fold and real children', () => {
+    const handlers: Record<string, (...args: any[]) => any> = {}
+    const makeEv = (name: string) => ({
+      addListener: (fn: (...args: any[]) => any) => (handlers[name] = fn),
+      removeListener: vi.fn(),
+    })
+    ;(browser.tabs as any).onCreated = makeEv('onCreated')
+    ;(browser.tabs as any).onUpdated = makeEv('onUpdated')
+    ;(browser.tabs as any).onRemoved = makeEv('onRemoved')
+    ;(browser.tabs as any).onMoved = makeEv('onMoved')
+    ;(browser.tabs as any).onDetached = makeEv('onDetached')
+    ;(browser.tabs as any).onAttached = makeEv('onAttached')
+    ;(browser.tabs as any).onActivated = makeEv('onActivated')
+
+    Settings.state.hideFoldedTabs = true
+    Windows.setCurrentId(10)
+    const p1 = setupPanel('p1')
+    const p2 = addMPanel({ type: PanelType.tabs, id: 'p2' })
+    if (!p2 || p2.type !== PanelType.tabs) throw new Error('expected tabs panel')
+
+    const a = addMTab({ id: 1, panelId: p1.id, windowId: 10 })
+    const b = addMTab({ id: 2, panelId: p1.id, windowId: 10 })
+    const parent = addMTab({ id: 3, panelId: p2.id, windowId: 10 })
+    const c1 = addMTab({ id: 4, panelId: p2.id, parentId: 3, windowId: 10 })
+    const c2 = addMTab({ id: 5, panelId: p2.id, parentId: 3, windowId: 10 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+    Tabs.setReady(true)
+    Tabs.setupTabsListeners()
+
+    Tabs.foldTabsBranch(parent.id)
+    expect(parent.folded).toBe(true)
+    tabsHideMock.mockClear()
+
+    // Pinning parent in p2 moves it to index 0 (over p1's tabs) before setting pinned=true
+    handlers.onMoved(parent.id, { windowId: 10, fromIndex: 2, toIndex: 0 })
+    handlers.onUpdated(parent.id, { pinned: true }, { ...parent, pinned: true, index: 0 })
+
+    expect(parent.pinned).toBe(true)
+    expect(parent.panelId).toBe(p2.id)
+    expect(parent.isParent).toBe(true)
+    expect(parent.folded).toBe(true)
+    expect(parent.reactive.branchLen).toBe(2)
+    expect(a.parentId).toBe(-1)
+    expect(b.parentId).toBe(-1)
+    expect(c1.parentId).toBe(parent.id)
+    expect(c1.invisible).toBe(true)
+    expect(c2.parentId).toBe(parent.id)
+    expect(c2.invisible).toBe(true)
+    expect(p1.reactive.visibleTabIds).toStrictEqual([1, 2])
+    expect(p2.reactive.visibleTabIds).toStrictEqual([])
+    expect(tabsHideMock).toHaveBeenCalledWith([4, 5])
+
+    Tabs.resetTabsListeners()
+  })
+
+  test('pinning a nested parent after an existing pin keeps its real children without letting its former parent steal them back', () => {
+    const handlers: Record<string, (...args: any[]) => any> = {}
+    const makeEv = (name: string) => ({
+      addListener: (fn: (...args: any[]) => any) => (handlers[name] = fn),
+      removeListener: vi.fn(),
+    })
+    ;(browser.tabs as any).onCreated = makeEv('onCreated')
+    ;(browser.tabs as any).onUpdated = makeEv('onUpdated')
+    ;(browser.tabs as any).onRemoved = makeEv('onRemoved')
+    ;(browser.tabs as any).onMoved = makeEv('onMoved')
+    ;(browser.tabs as any).onDetached = makeEv('onDetached')
+    ;(browser.tabs as any).onAttached = makeEv('onAttached')
+    ;(browser.tabs as any).onActivated = makeEv('onActivated')
+
+    Windows.setCurrentId(10)
+    setupPanel('p1')
+    const p0 = addMTab({ id: 1, pinned: true, windowId: 10 })
+    const a = addMTab({ id: 2, windowId: 10 })
+    const gp = addMTab({ id: 3, windowId: 10 })
+    const p = addMTab({ id: 4, parentId: 3, windowId: 10 })
+    const c1 = addMTab({ id: 5, parentId: 4, windowId: 10 })
+    const s = addMTab({ id: 6, parentId: 3, windowId: 10 })
+
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+    Tabs.setReady(true)
+    Tabs.setupTabsListeners()
+
+    // Pinning P moves it to index 1 (right after existing pinned tab p0)
+    handlers.onMoved(p.id, { windowId: 10, fromIndex: 3, toIndex: 1 })
+    handlers.onUpdated(p.id, { pinned: true }, { ...p, pinned: true, index: 1 })
+
+    expect(p0.isParent).toBe(false)
+    expect(p.pinned).toBe(true)
+    expect(p.isParent).toBe(true)
+    expect(a.parentId).toBe(-1)
+    expect(gp.parentId).toBe(-1)
+    expect(c1.parentId).toBe(p.id)
+    expect(c1.lvl).toBe(0)
+    expect(s.parentId).toBe(-1)
+    expect(s.lvl).toBe(0)
+    expect(Tabs.getBranch(p, false).map(t => t.id)).toStrictEqual([5])
+
+    Tabs.resetTabsListeners()
+  })
 })
