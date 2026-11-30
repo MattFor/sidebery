@@ -8,6 +8,10 @@ The addition is `src/services/folds.external.fg.ts` and its one call in `src/sid
 The fork also installs its updates at once (`src/bg/background.ts`) where Sidebery waits for a
 browser restart.
 
+Pinned tabs can also act as foldable tree parents when tabs tree is enabled and pinned auto-grouping
+is off. Tabs opened from a pinned tab attach under it and persist their fold state. Fold or expand a
+pinned branch with its toggle, the collapse menu item, shortcuts, or the fold door.
+
 ## Usage
 
 From another extension, with Sidebery's own id (`{3c078156-979c-498b-8990-85f7987dd929}`):
