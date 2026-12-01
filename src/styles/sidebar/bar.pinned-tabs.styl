@@ -94,6 +94,12 @@
   transform: translateY(var(--pinned-shift, 0px))
   transition: transform var(--pinned-shift-dur, var(--d-norm))
 
+// A pinned tab with a branch starts a section: a divider line above its row, like the one under the bar
+#root[data-pinned-tabs-position="panel"][data-pinned-tabs-list="true"] .PinnedTabsBar .tab-wrapper[data-has-branch="true"]:not(:first-child)
+#root[data-pinned-tabs-position="top"][data-pinned-tabs-list="true"] .PinnedTabsBar .tab-wrapper[data-has-branch="true"]:not(:first-child)
+  margin-top: 4px
+  box-shadow: inset 0 1px 0 0 unquote("color-mix(in srgb, var(--frame-fg) calc(var(--sep-opacity) * 100%), transparent)")
+
 // ---
 // -- Tab wrapper
 // -

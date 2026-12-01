@@ -1123,6 +1123,15 @@ export const sidebarTranslations: Translations = {
     zh_TW: '未找到根資料夾',
     ja: 'ルートフォルダが見つかりません',
   },
+  'notif.tab_layout_saved': {
+    en: 'Tab layout saved',
+  },
+  'notif.tab_layout_loaded': {
+    en: 'Tab layout loaded',
+  },
+  'notif.tab_layout_deleted': {
+    en: 'Tab layout deleted',
+  },
   'notif.restore_from_bookmarks_ok': {
     en: 'The tab panel has been successfully restored',
     de: 'Tab-Panel erfolgreich wiederhergestellt',

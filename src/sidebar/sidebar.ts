@@ -27,6 +27,7 @@ import * as Sync from 'src/services/sync.fg'
 import * as Keybindings from 'src/services/keybindings.fg'
 import * as WebReq from 'src/services/web-req.fg'
 import { setupExternalFolds } from 'src/services/folds.external.fg'
+import * as TabLayouts from 'src/services/tab-layouts.fg'
 import SidebarRoot from './sidebar.vue'
 
 async function main(): Promise<void> {
@@ -144,6 +145,9 @@ async function main(): Promise<void> {
 
   Menu.loadCtxMenu()
   Menu.setupListeners()
+
+  TabLayouts.load()
+  TabLayouts.setupListeners()
 
   Favicons.load()
 

@@ -13,6 +13,7 @@
     v-for="row in rows"
     :key="row.id"
     :class="row.branch ? 'branch-tab' : 'tab-wrapper'"
+    :data-has-branch="!row.branch && (branches[row.id]?.length ?? 0) > 0 ? 'true' : null"
     :data-dnd-type="row.branch ? 'tab' : null"
     :data-dnd-id="row.branch ? row.id : null"
     :data-targeted="DnD.reactive.dstPin && dropId === row.id"

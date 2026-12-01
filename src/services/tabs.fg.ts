@@ -35,6 +35,7 @@ export * from 'src/services/tabs.fg.create'
 export * from 'src/services/tabs.fg.media'
 export * from 'src/services/tabs.fg.sorting'
 export * from 'src/services/tabs.fg.badge'
+export * from 'src/services/tabs.fg.sections'
 
 export interface TabsReactiveState {
   pinnedIds: ID[]

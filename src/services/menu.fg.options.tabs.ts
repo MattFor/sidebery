@@ -14,6 +14,7 @@ import * as Logs from 'src/services/logs'
 import * as Popups from 'src/services/popups.fg'
 import * as TabsSorting from 'src/services/tabs.fg.sorting'
 import * as TabsSync from 'src/services/tabs.fg.sync'
+import * as TabLayouts from 'src/services/tab-layouts.fg'
 
 export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | undefined> = {
   undoRmTab: () => ({
@@ -261,6 +262,20 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
       icon: 'icon_pin',
       onClick: firstTab.pinned ? () => Tabs.unpinTabs(selected) : () => Tabs.pinTabs(selected),
     }
+  },
+
+  pinAsSection: () => {
+    const selected = Selection.ids()
+    const option: MenuOption = {
+      label: translate('menu.tab.pin_as_section'),
+      icon: 'icon_pin',
+      inactive: selected.length < 2 || !Settings.state.tabsTree,
+      onClick: () => {
+        Tabs.pinAsSection(selected).catch(err => Logs.err('Menu.pinAsSection', err))
+      },
+    }
+    if (!Settings.state.ctxMenuRenderInact && option.inactive) return
+    return option
   },
 
   reload: () => {
@@ -919,6 +934,37 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
     }
 
     return option
+  },
+
+  saveTabLayout: () => {
+    const option: MenuOption = {
+      label: translate('menu.tabs_panel.save_tab_layout'),
+      icon: 'icon_save-tabs',
+      onClick: () => {
+        TabLayouts.saveCurrentLayout().catch(err => Logs.err('Menu.saveTabLayout', err))
+      },
+    }
+    return option
+  },
+
+  loadTabLayouts: () => {
+    const opts: MenuOption[] = []
+    for (const layout of TabLayouts.list) {
+      opts.push({
+        label: layout.name,
+        icon: 'icon_load',
+        onClick: () => {
+          TabLayouts.applyLayout(layout.id).catch(err => Logs.err('Menu.loadTabLayout', err))
+        },
+        onAltClick: () => {
+          TabLayouts.removeLayout(layout.id).catch(err => Logs.err('Menu.removeTabLayout', err))
+        },
+      })
+    }
+    if (!opts.length) {
+      return { label: translate('menu.tabs_panel.no_tab_layouts'), inactive: true }
+    }
+    return opts
   },
 
   sortAllTabsByTitleAscending: () => {

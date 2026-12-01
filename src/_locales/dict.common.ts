@@ -1977,6 +1977,9 @@ export const commonTranslations: Translations = {
     zh_TW: '釘選分頁',
     ja: 'ピン留め',
   },
+  'menu.tab.pin_as_section': {
+    en: 'Pin as section',
+  },
   'menu.tab.unpin': {
     en: 'Unpin',
     de: 'Lösen',
@@ -2371,6 +2374,15 @@ export const commonTranslations: Translations = {
     zh_CN: '转换为书签面板',
     zh_TW: '轉換為書籤面板',
     ja: 'ブックマークパネルに変換',
+  },
+  'menu.tabs_panel.tab_layouts_sub_menu_name': {
+    en: 'Tab layouts',
+  },
+  'menu.tabs_panel.save_tab_layout': {
+    en: 'Save tab layout',
+  },
+  'menu.tabs_panel.no_tab_layouts': {
+    en: 'No saved layouts',
   },
   'menu.tabs_panel.remove_panel': {
     en: 'Remove panel',

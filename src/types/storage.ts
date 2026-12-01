@@ -26,6 +26,8 @@ export interface Stored {
 
   contextMenu?: T.MenuConfs
 
+  tabLayouts?: T.TabLayout[]
+
   sidebarCSS?: string
   groupCSS?: string
 
