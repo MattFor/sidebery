@@ -521,6 +521,11 @@ export function pinnedBranchesInBar(): boolean {
   )
 }
 
+/** fork: a pinned tab whose branch the bar draws, which a middle click closes like a parent */
+export function isSectionHead(tab: T.Tab): boolean {
+  return tab.pinned && tab.isParent && pinnedBranchesInBar()
+}
+
 /** The pinned tab whose branch holds this tab */
 export function getPinnedRoot(tab: T.Tab): T.Tab | undefined {
   let parent = Tabs.byId[tab.parentId]

@@ -413,6 +413,7 @@ function onMouseUp(e: MouseEvent): void {
   }
 
   const inMultiSelectionMode = Mouse.multiSelectionMode
+  const head = Mouse.multiSelectionHead
   if (inMultiSelectionMode) Mouse.stopMultiSelection()
 
   if (e.button === 1) {
@@ -422,7 +423,7 @@ function onMouseUp(e: MouseEvent): void {
       return
     }
 
-    Tabs.removeTabs(Selection.ids())
+    Tabs.removeTabs(head === null ? Selection.ids() : [head, ...Selection.ids()])
   } else if (e.button === 2) {
     let type: E.MenuType | undefined
     if (Selection.isBookmarks()) type = E.MenuType.Bookmarks

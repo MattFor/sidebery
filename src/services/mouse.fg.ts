@@ -1,7 +1,7 @@
 import { ItemBoundsType, SubPanelType, WheelDirection } from 'src/enums'
 import { NOID, PRE_SCROLL } from 'src/defaults'
 import * as Utils from 'src/utils'
-import type { TabsPanel } from 'src/types'
+import type { Panel, TabsPanel } from 'src/types'
 import * as Settings from 'src/services/settings'
 import * as Selection from 'src/services/selection.fg'
 import * as Menu from 'src/services/menu.fg'
@@ -16,6 +16,8 @@ import * as Mouse from 'src/services/mouse.fg'
 export type ResizingMode = 'x' | 'y' | null
 
 export let multiSelectionMode = false
+/** fork: the pinned tab a middle drag started on, kept beside the selection of unpinned rows */
+export let multiSelectionHead: ID | null = null
 export let resizing = null as ResizingMode
 export let longClickApplied = false
 export let mouseIn = false
@@ -49,7 +51,9 @@ type LongClickTargetType = 'tab' | 'bookmark' | 'panel'
 
 let startY = 0
 
-let multiSelectionStartId: ID | null = null
+export let multiSelectionStartId: ID | null = null
+let multiSelectionEndHead: ID | null = null
+let multiSelectionButton = -1
 let multiSelectionStartY = 0
 let multiSelectionPreselected: ID[] | undefined
 
@@ -115,6 +119,8 @@ export function onMouseMove(e: MouseEvent): void {
   }
 
   if (multiSelectionStartId === null) return
+  // fork: the button came up outside the sidebar, so the drag is over
+  if (!e.buttons) return void stopMultiSelection()
 
   // Setup multi-selection
   if (!Mouse.multiSelectionMode && Math.abs(e.clientY - multiSelectionStartY) > 5) {
@@ -130,7 +136,10 @@ export function onMouseMove(e: MouseEvent): void {
     Selection.resetSelection()
     multiSelectionMode = true
     const tab = Tabs.byId[multiSelectionStartId]
-    if (tab && !tab.pinned && tab.isParent && tab.folded && !Search.active) {
+    if (tab?.pinned && multiSelectionButton === 1) {
+      multiSelectionHead = tab.id
+      tab.reactive.sel = tab.sel = true
+    } else if (tab && !tab.pinned && tab.isParent && tab.folded && !Search.active) {
       Selection.selectTabsBranch(tab)
     } else {
       Selection.select(multiSelectionStartId)
@@ -140,6 +149,8 @@ export function onMouseMove(e: MouseEvent): void {
 
     const scroll = activePanel.scrollEl?.scrollTop || 0
     startY = multiSelectionStartY - activePanel.topOffset + scroll
+    // fork: a drag from the pinned bar enters the panel at its first visible row
+    if (overBar(activePanel, multiSelectionStartY)) startY = firstRowY(activePanel, scroll)
 
     // Close tab preview
     if (Settings.state.previewTabs) Preview.closePreview()
@@ -157,12 +168,17 @@ export function onMouseMove(e: MouseEvent): void {
     if (!activePanel || !activePanel.scrollEl) return
 
     const scroll = activePanel.scrollEl?.scrollTop || 0
-    const y = e.clientY - activePanel.topOffset + scroll
-    const topY = Math.min(startY, y)
-    const bottomY = Math.max(startY, y)
+    let y = e.clientY - activePanel.topOffset + scroll
+    // fork: over the pinned bar the panel's part stops at its first visible row; a drag that stays
+    // in the bar takes no panel row. Neither one, nor a drag from the bar, scrolls the panel up.
+    const inBar = overBar(activePanel, e.clientY)
+    const fromBar = overBar(activePanel, multiSelectionStartY)
+    if (inBar) y = Math.min(startY, firstRowY(activePanel, scroll))
+    const topY = inBar && fromBar ? -1 : Math.min(startY, y)
+    const bottomY = inBar && fromBar ? -1 : Math.max(startY, y)
 
     if (y - scroll < PRE_SCROLL) {
-      activePanel.scrollEl.scrollTop = scroll - 15
+      if (!inBar && !fromBar) activePanel.scrollEl.scrollTop = scroll - 15
     } else if (y - scroll > activePanel.scrollEl.offsetHeight - PRE_SCROLL) {
       activePanel.scrollEl.scrollTop = scroll + 15
     }
@@ -199,8 +215,31 @@ export function onMouseMove(e: MouseEvent): void {
 
     if (Utils.isTabsPanel(activePanel)) {
       selectSectionRows(activePanel, startY + activePanel.topOffset - scroll, e.clientY)
+      if (multiSelectionButton === 1) markEndHead(e)
     }
   }
+}
+
+/** fork: is this client y above the panel's list, over the pinned bar that draws sections */
+function overBar(panel: Panel, clientY: number): boolean {
+  return Utils.isTabsPanel(panel) && Sidebar.pinnedBranchesInBar() && clientY < panel.topOffset
+}
+
+/** fork: the section head under the cursor ends the drag, so it is marked and closes on release */
+function markEndHead(e: MouseEvent): void {
+  const el = (e.target as Element | null)?.closest?.('.Tab')
+  const tab = el?.id.startsWith('tab') ? Tabs.byId[Number(el.id.slice(3))] : undefined
+  const id = tab && Sidebar.isSectionHead(tab) ? tab.id : null
+  if (id === multiSelectionEndHead) return
+  const old = Tabs.byId[multiSelectionEndHead ?? NOID]
+  if (old && old.id !== multiSelectionHead) old.reactive.sel = old.sel = false
+  multiSelectionEndHead = id
+  if (tab && id !== null) tab.reactive.sel = tab.sel = true
+}
+
+/** fork: a content y just inside the first panel row that is fully in sight */
+function firstRowY(panel: Panel, scroll: number): number {
+  return (panel.bounds.find(b => b.start >= scroll - 1)?.start ?? scroll) + 1
 }
 
 /**
@@ -273,9 +312,15 @@ export function startMultiSelection(e: MouseEvent, id: ID, preselected?: ID[]): 
   multiSelectionStartId = id
   multiSelectionStartY = e.clientY
   multiSelectionPreselected = preselected
+  multiSelectionButton = e.button
 }
 
 export function stopMultiSelection(): ID[] | undefined {
+  for (const id of [multiSelectionHead, multiSelectionEndHead]) {
+    const head = Tabs.byId[id ?? NOID]
+    if (head) head.reactive.sel = head.sel = false
+  }
+  multiSelectionHead = multiSelectionEndHead = null
   const preselected = multiSelectionPreselected
   multiSelectionStartId = null
   multiSelectionMode = false

@@ -368,7 +368,7 @@ function onMouseDown(e: MouseEvent): void {
       }
     }
 
-    if (tab.pinned) {
+    if (tab.pinned && !Sidebar.isSectionHead(tab)) {
       if (Settings.state.tabPinnedMiddleClick === 'discard') {
         Tabs.discardTabs(selectedTabs, true)
         return
@@ -471,10 +471,15 @@ function onMouseUp(e: MouseEvent): void {
   } else if (e.button === 1) {
     // fork: a drag over section rows may end on a pinned row of the bar
     const dragged = Mouse.multiSelectionMode
+    const pressedHere = Mouse.multiSelectionStartId === tab.id
+    // fork: the section heads a drag started or ended on close with its rows
+    const heads: ID[] = []
+    if (Mouse.multiSelectionHead !== null) heads.push(Mouse.multiSelectionHead)
+    if (dragged && Sidebar.isSectionHead(tab) && !heads.includes(tab.id)) heads.push(tab.id)
     const preselectedTabs = Mouse.stopMultiSelection()
 
     if (
-      (tab.pinned && !dragged) ||
+      (tab.pinned && !dragged && !(pressedHere && Sidebar.isSectionHead(tab))) ||
       (e.ctrlKey && Settings.state.tabMiddleClickCtrl !== 'none') ||
       (e.shiftKey && Settings.state.tabMiddleClickShift !== 'none')
     ) {
@@ -488,10 +493,12 @@ function onMouseUp(e: MouseEvent): void {
     ) {
       if (Selection.isSet()) {
         let selectedTabs = Selection.ids()
-        if (selectedTabs.length === 1 && preselectedTabs?.length) selectedTabs = preselectedTabs
-        Tabs.removeTabs(selectedTabs)
+        if (selectedTabs.length === 1 && preselectedTabs?.length && !heads.length) {
+          selectedTabs = preselectedTabs
+        }
+        Tabs.removeTabs([...heads, ...selectedTabs])
       } else {
-        Tabs.removeTabs([tab.id])
+        Tabs.removeTabs(heads.length ? heads : [tab.id])
       }
     }
   } else if (e.button === 2) {
@@ -746,7 +753,9 @@ function activate(): void {
   }
 }
 
-function onExpandMouseDown(): void {
+function onExpandMouseDown(e: MouseEvent): void {
+  // fork: a middle press on the fold arrow acts on the tab, as anywhere else on its row
+  if (e.button === 1) return onMouseDown(e)
   Mouse.setTarget('tab.expand', tab.id)
 
   if (Settings.state.previewTabs) {
@@ -762,6 +771,7 @@ function onExpandMouseDown(): void {
 }
 
 function onExpandMouseUp(e: MouseEvent): void {
+  if (e.button === 1) return
   const sameTarget = Mouse.isTarget('tab.expand', tab.id)
   Mouse.resetTarget()
 

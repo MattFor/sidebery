@@ -442,19 +442,31 @@ export async function undoRemove(tabs: ItemInfo[], parents: Record<ID, ID>): Pro
 
   const noTreeInterruption = !nextTab || nextTabIsDirectChild || nextTabIsNotDescendant
   const posCanBeRestored = isBranchesOrList && indexIsOk && noTreeInterruption
+  const idsMap: Record<ID, ID> = {}
 
   if (posCanBeRestored) {
     // Restore parent and index
-    Tabs.open(tabs, { panelId: panel.id, index: dstIndex, parentId: dstParentId })
+    await Tabs.open(tabs, { panelId: panel.id, index: dstIndex, parentId: dstParentId }, idsMap)
   } else {
     if (dstParent && isBranchesOrList) {
       // Restore parent and put tabs to the end of branch
       const index = dstParent.index + dstParentBranchLen + 1
-      Tabs.open(tabs, { panelId: panel.id, index, parentId: dstParentId })
+      await Tabs.open(tabs, { panelId: panel.id, index, parentId: dstParentId }, idsMap)
     } else {
       // Put tabs to the end of panel
-      Tabs.open(tabs, { panelId: panel.id, index: panel.nextTabIndex, parentId: NOID })
+      await Tabs.open(
+        tabs,
+        { panelId: panel.id, index: panel.nextTabIndex, parentId: NOID },
+        idsMap
+      )
     }
+  }
+
+  // fork: section heads come back pinned, and their branches with them
+  for (const t of tabs) {
+    const id = idsMap[t.id]
+    if (!t.pinned || id === undefined) continue
+    await browser.tabs.update(id, { pinned: true }).catch(() => {})
   }
 }
 
