@@ -260,7 +260,8 @@ function selectSectionRows(panel: TabsPanel, startClientY: number, clientY: numb
   for (const ids of Object.values(panel.reactive.pinnedBranches)) {
     for (const id of ids) {
       const tab = Tabs.byId[id]
-      if (!tab?.el) continue
+      // a row a folded separator hides is not drawn
+      if (!tab?.el?.isConnected) continue
       const r = tab.el.getBoundingClientRect()
       const inside = r.bottom >= top && r.top + 1 <= bottom
       if (inside === Selection.includes(id)) continue

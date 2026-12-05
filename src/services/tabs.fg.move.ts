@@ -147,6 +147,9 @@ export async function move(
 
   // Unpin
   else if (pinnedTabs.length && !dst.pinned) {
+    // fork: separators stay with the rest of their groups
+    const leaving = new Set(pinnedTabs.map(t => t.id))
+    for (const tab of pinnedTabs) Tabs.handOverSep(tab, leaving, true)
     for (const tab of pinnedTabs) {
       tab.reactive.pinned = tab.pinned = false
     }
@@ -277,6 +280,8 @@ export async function move(
   Tabs.updateTabsIndexes()
   Tabs.updateTabsTree()
   Sidebar.recalcTabsPanels()
+  // fork: a tab pinned or moved into a folded group opens it
+  if (dst.pinned && tabs[0]) Tabs.showSepGroupOf(tabs[0])
   if (srcPanelId) Sidebar.recalcVisibleTabs(srcPanelId)
   if (dst.panelId && dst.panelId !== srcPanelId) Sidebar.recalcVisibleTabs(dst.panelId)
 

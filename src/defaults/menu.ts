@@ -36,6 +36,7 @@ export const TABS_MENU: MenuConf = [
   'separator-2',
   'pin',
   'pinAsSection',
+  'sepAdd',
   'duplicate',
   'discard',
   'copyTabsUrls',

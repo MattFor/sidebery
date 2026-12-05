@@ -170,6 +170,8 @@ describe('The door for other extensions', () => {
       folded: false,
       color: 'red',
       title: 'Docs',
+      sep: null,
+      sepFolded: false,
     })
 
     vi.useFakeTimers()

@@ -36,6 +36,7 @@ export * from 'src/services/tabs.fg.media'
 export * from 'src/services/tabs.fg.sorting'
 export * from 'src/services/tabs.fg.badge'
 export * from 'src/services/tabs.fg.sections'
+export * from 'src/services/tabs.fg.separators'
 import * as Door from 'src/services/folds.external.fg'
 
 export interface TabsReactiveState {
@@ -165,6 +166,8 @@ export function mutateNativeTabToSideberyTab(nativeTab: T.NativeTab): T.Tab {
       branchColor: null,
       color: null,
       isGroup: tab.isGroup,
+      sep: tab.sep ?? null,
+      sepFolded: !!tab.sepFolded,
     }
   }
 
@@ -522,6 +525,10 @@ function restoreTab(
     tab.reactive.folded = tab.folded = !!props.folded
     if (props.customTitle) tab.customTitle = props.customTitle
     if (props.customColor) tab.reactive.customColor = tab.customColor = props.customColor
+    if (props.sep !== undefined) {
+      tab.reactive.sep = tab.sep = props.sep
+      tab.reactive.sepFolded = tab.sepFolded = !!props.sepFolded
+    }
   } else {
     Logs.warn(`Tabs.restoreTab: no props for: "${tab.id} i${tab.index} url${tab.url}"`)
   }
@@ -748,6 +755,8 @@ export function cacheTabsData(delay = 300): void {
       if (tab.cookieStoreId !== D.CONTAINER_ID) info.ctx = tab.cookieStoreId
       if (tab.customTitle) info.customTitle = tab.customTitle
       if (tab.customColor) info.customColor = tab.customColor
+      if (tab.sep !== undefined) info.sep = tab.sep
+      if (tab.sepFolded) info.sepFolded = true
       data.push(info)
     }
 
@@ -805,7 +814,9 @@ function _saveTabData(tabId: ID, forced?: boolean): void {
       data.folded === tab.folded &&
       data.panelId === tab.panelId &&
       data.customColor === tab.customColor &&
-      data.customTitle === tab.customTitle
+      data.customTitle === tab.customTitle &&
+      data.sep === tab.sep &&
+      !!data.sepFolded === !!tab.sepFolded
     ) {
       return
     }
@@ -830,6 +841,8 @@ function _saveTabData(tabId: ID, forced?: boolean): void {
   else data.customTitle = undefined
   if (tab.customColor) data.customColor = tab.customColor
   else data.customColor = undefined
+  data.sep = tab.sep
+  data.sepFolded = tab.sepFolded || undefined
 
   // Logs.info('Tabs.saveTabData: Saving...', tabId, { ...data })
   Door.changed()
@@ -1225,6 +1238,7 @@ export function pinTabs(tabIds: ID[]): void {
   for (const tabId of tabIds) {
     const tab = Tabs.byId[tabId]
     if (!tab) continue
+    if (!tab.pinned) Tabs.openGroupOnPin(tabId)
     browser.tabs.update(tabId, { pinned: true }).catch(err => {
       Logs.err('Tabs.pinTabs: Cannot pin tab:', err)
     })
@@ -1232,6 +1246,12 @@ export function pinTabs(tabIds: ID[]): void {
 }
 export function unpinTabs(tabIds: ID[]): void {
   Tabs.sortTabIds(tabIds, true)
+  // fork: a separator on a tab that leaves the pinned list stays with the rest of its group
+  const leaving = new Set(tabIds)
+  for (const tabId of tabIds) {
+    const tab = Tabs.byId[tabId]
+    if (tab) Tabs.handOverSep(tab, leaving, true)
+  }
   for (const tabId of tabIds) {
     browser.tabs.update(tabId, { pinned: false }).catch(err => {
       Logs.err('Tabs.unpinTabs: Cannot unpin tab:', err)
@@ -2576,6 +2596,8 @@ export function getTabInfo(id: ID, setPanelId?: boolean): T.ItemInfo | undefined
   }
   if (tab.customTitle) info.customTitle = tab.customTitle
   if (tab.customColor) info.customColor = tab.customColor
+  if (tab.sep !== undefined) info.sep = tab.sep
+  if (tab.sepFolded) info.sepFolded = true
   if (setPanelId) info.panelId = tab.panelId
 
   return info
@@ -2600,6 +2622,8 @@ export function getTabsInfo(ids: ID[], setPanelId?: boolean): T.ItemInfo[] {
       if (tab.folded) info.folded = true
       if (tab.customTitle) info.customTitle = tab.customTitle
       if (tab.customColor) info.customColor = tab.customColor
+      if (tab.sep !== undefined) info.sep = tab.sep
+      if (tab.sepFolded) info.sepFolded = true
       if (setPanelId) info.panelId = tab.panelId
       items.push(info)
 

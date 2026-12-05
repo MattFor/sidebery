@@ -307,10 +307,10 @@ function rangeAsShown(aTab: Tab, bTab: Tab): Tab[] | undefined {
     Settings.state.pinnedTabsPosition === 'panel'
       ? panel.reactive.pinnedTabIds
       : Tabs.reactive.pinnedIds
-  const rows: ID[] = []
-  for (const id of pinned) {
-    rows.push(id, ...(panel.reactive.pinnedBranches[id] ?? []))
-  }
+  // fork: what a folded separator hides is not shown, so not in the range
+  const rows = Tabs.pinnedRows(pinned, panel.reactive.pinnedBranches)
+    .filter(r => r.kind !== 'sep')
+    .map(r => r.id)
   rows.push(...panel.reactive.visibleTabIds)
   const a = rows.indexOf(aTab.id)
   const b = rows.indexOf(bTab.id)

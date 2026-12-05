@@ -534,6 +534,11 @@ async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
   if (reopenedTabInfo?.customColor) {
     tab.reactive.customColor = tab.customColor = reopenedTabInfo.customColor
   }
+  if (reopenedTabInfo?.sep !== undefined) {
+    const { id, sep, sepFolded } = reopenedTabInfo
+    // fork: once the tab is in the list
+    queueMicrotask(() => Tabs.reclaimSep(tab, id, sep, sepFolded))
+  }
 
   // Check if tab should be reopened in different container
   if (
@@ -1010,6 +1015,8 @@ function onTabUpdated(tabId: ID, change: browser.tabs.ChangeInfo, nativeTab: Nat
 
   const pinned = change.pinned !== undefined && !tab.pinned && change.pinned
   const unpinned = change.pinned !== undefined && tab.pinned && !change.pinned
+  // fork: an unpin made elsewhere (browser menu, another extension) leaves the separator to the group
+  if (unpinned && !tab.unpinning) Tabs.handOverSep(tab, undefined, true)
 
   // Update tab object
   Object.assign(tab, change)
@@ -1142,6 +1149,8 @@ function onTabUpdated(tabId: ID, change: browser.tabs.ChangeInfo, nativeTab: Nat
 
     Sidebar.recalcTabsPanels()
     Tabs.updateTabsTree()
+    // fork: a tab pinned by Sidebery into a folded group opens it
+    Tabs.pinnedBySidebery(tab)
     // A pinned tab has no parent: updateTabsTree dropped the one in its saved data
     Tabs.saveTabData(tab.id)
     if (panel) Sidebar.recalcVisibleTabs(panelId)
@@ -1301,6 +1310,8 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
       panelId: tab.panelId,
       customTitle: tab.customTitle,
       customColor: tab.customColor,
+      sep: tab.sep,
+      sepFolded: tab.sepFolded,
     }
     Tabs.removedTabs.unshift(removedTabInfo)
     if (Tabs.removedTabs.length > 64) {
@@ -1312,6 +1323,9 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
   if (removedExternally && !detached) {
     Tabs.rememberRemoved([tab])
   }
+
+  // fork: its separator stays with the rest of its group
+  Tabs.handOverSep(tab, undefined, true)
 
   // Cancel confirmation for previous close event
   if (Popups.reactive.confirm) {
@@ -1654,6 +1668,7 @@ function onTabMoved(id: ID, info: browser.tabs.MoveInfo): void {
         }
       }
     }
+    Tabs.noteSepMove(movedTab)
     Tabs.list.splice(info.fromIndex, 1)
   } else {
     Logs.err(`Tabs.onTabMoved: #${id} ${info.fromIndex} > ${info.toIndex}: Not found by index`)
@@ -1966,6 +1981,7 @@ function onTabActivated(info: browser.tabs.ActiveInfo): void {
   if (tab.invisible) {
     Tabs.expTabsBranch(tab.parentId)
   }
+  Tabs.showSepGroupOf(tab)
 
   if (Settings.state.scrollPanelAfterSwitchingTab !== 'no' && !tab.pinned) {
     if (Settings.state.scrollPanelAfterSwitchingTab === 'mouseleave' && Mouse.mouseIn) {

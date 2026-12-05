@@ -48,6 +48,8 @@ export interface DragAndDropState {
   dstPanelId: ID
   dstBarRowId: ID
   dstBarEdge: '' | 'before' | 'after'
+  /** fork: the dropped tabs go first in the group of this separator's tab */
+  dstSepId: ID
 
   dragTooltipTitle: string
   dragTooltipInfo: string
@@ -68,6 +70,7 @@ export let reactive: DragAndDropState = {
   dstInPinned: false,
   dstBarRowId: D.NOID,
   dstBarEdge: '',
+  dstSepId: D.NOID,
   dragTooltipTitle: '',
   dragTooltipInfo: '',
 }
@@ -217,6 +220,7 @@ export function reset(): void {
   reactive.dstPin = false
   reactive.dstInPinned = false
   reactive.dstBarRowId = D.NOID
+  reactive.dstSepId = D.NOID
   reactive.dstParentId = D.NOID
 
   reactive.isStarted = isStarted = false
@@ -489,6 +493,9 @@ function setPinnedTabDst(e: DragEvent, tab: T.Tab): void {
   reactive.dstPin = where !== 'inside'
   reactive.dstIndex = where === 'after' ? tab.index + 1 : tab.index
   reactive.dstParentId = where === 'inside' ? tab.id : D.NOID
+  // fork: the edge under a separator puts the tabs first in its group
+  const underSep = where === 'before' && tab.sep !== undefined && Sidebar.pinnedBranchesInBar()
+  reactive.dstSepId = underSep ? tab.id : D.NOID
   if (where !== 'inside') return
 
   // The panel that shows this pinned tab's branch
@@ -563,6 +570,21 @@ function withPinnedBranch(dragged: T.DragItem[]): T.DragItem[] {
 function withoutPinnedBranch(dragged: T.DragItem[]): T.DragItem[] {
   const ids = new Set(dragged.map(i => i.id))
   return dragged.filter(i => !ids.has(Tabs.byId[i.id]?.parentId ?? D.NOID))
+}
+
+/**
+ * fork: a separator stays where it is when the tab under it is dragged away; it goes to the next
+ * tab of its group. A drop under its own separator, or just below itself, keeps the tab first.
+ * A drop just above its separator ends the group above.
+ */
+function moveSeps(dragged: T.DragItem[], dst: T.DstPlaceInfo, sepDstId: ID): void {
+  const leaving = new Set(dragged.map(i => i.id))
+  for (const item of dragged) {
+    const tab = Tabs.byId[item.id]
+    if (tab?.sep === undefined || tab.id === sepDstId) continue
+    const stays = sepDstId === D.NOID && dst.pinned && dst.index === tab.index + 1
+    if (!stays) Tabs.handOverSep(tab, leaving, !dst.pinned)
+  }
 }
 
 /**
@@ -674,6 +696,7 @@ export function onDragEnter(e: DragEvent): void {
     DnD.reactive.dstParentId = D.NOID
   }
   DnD.reactive.dstBarRowId = D.NOID
+  DnD.reactive.dstSepId = D.NOID
 
   DnD.reactive.pointerHover = false
 
@@ -806,6 +829,19 @@ export function onDragEnter(e: DragEvent): void {
         const lastTab = panel.pinnedTabs[panel.pinnedTabs.length - 1]
         if (lastTab) DnD.reactive.dstIndex = lastTab.index + 1
       }
+    }
+  }
+
+  // fork: a drop on a separator puts the tabs first in its group
+  if (type === 'separator' && id) {
+    const tab = Tabs.byId[id]
+    if (tab) {
+      DnD.reactive.dstType = E.DropType.Tabs
+      DnD.reactive.dstPin = true
+      DnD.reactive.dstIndex = tab.index
+      DnD.reactive.dstParentId = D.NOID
+      DnD.reactive.dstPanelId = tab.panelId
+      DnD.reactive.dstSepId = tab.id
     }
   }
 
@@ -1265,6 +1301,7 @@ export async function onDrop(e: DragEvent): Promise<void> {
 
   const src = getSrcInfo()
   const dst = getDstInfo()
+  const sepDstId = DnD.reactive.dstSepId
   const unpins = srcT === E.DragType.Tabs && toTabs && dst.pinned === false
   const dndItems = unpins && srcWinId === Windows.id ? withPinnedBranch(DnD.items) : DnD.items
 
@@ -1368,9 +1405,18 @@ export async function onDrop(e: DragEvent): Promise<void> {
     const reopenNeeded = isContainerChanged()
 
     const pinsTree = dst.pinned && Sidebar.pinnedBranchesInBar() && !Settings.state.pinnedAutoGroup
+    const moves = DnD.dropMode !== 'copy' && !reopenNeeded && srcWinId === Windows.id
+    if (moves) moveSeps(dndItems, dst, sepDstId)
     if (DnD.dropMode === 'copy') await Tabs.open(dndItems, dst)
     else if (reopenNeeded) await Tabs.reopen(dndItems, dst)
     else await Tabs.move(pinsTree ? withoutPinnedBranch(dndItems) : dndItems, src, dst)
+    // fork: tabs dropped under a separator start its group
+    const holder = Tabs.byId[sepDstId]
+    const first = moves ? Tabs.byId[dndItems[0]?.id ?? D.NOID] : undefined
+    if (holder?.sep !== undefined && first && first !== holder) {
+      Tabs.setSep(first, holder.sep)
+      Tabs.setSep(holder, undefined)
+    }
   }
 
   // Tabs to bookmarks

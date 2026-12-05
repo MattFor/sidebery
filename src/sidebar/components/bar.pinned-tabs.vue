@@ -9,16 +9,24 @@
   @wheel="onWheel"
   @drop="DnD.onPinnedBarDrop")
   //- A branch row's indent strip is part of that row as a drop target
-  div(
-    v-for="row in rows"
-    :key="row.id"
-    :class="row.branch ? 'branch-tab' : 'tab-wrapper'"
-    :data-dnd-type="row.branch ? 'tab' : null"
-    :data-dnd-id="row.branch ? row.id : null"
-    :data-targeted="DnD.reactive.dstPin && dropId === row.id"
-    :data-drop-edge="DnD.reactive.dstBarRowId === row.id ? DnD.reactive.dstBarEdge : ''"
-    :data-drop-inside="DnD.reactive.dstInPinned && DnD.reactive.dstParentId === row.id")
-    Tab(:tabId="row.id")
+  template(v-for="row in rows" :key="row.kind === 'sep' ? 's' + row.id : row.id")
+    //- A drop at a group's first tab goes under the separator only when it was aimed there,
+    //- otherwise it ends the group above
+    .sep-row(
+      v-if="row.kind === 'sep'"
+      data-dnd-type="separator"
+      :data-dnd-id="row.id"
+      :data-targeted="DnD.reactive.dstPin && dropId === row.id && DnD.reactive.dstSepId !== row.id")
+      PinnedSeparator(:tabId="row.id" :count="row.count")
+    div(
+      v-else
+      :class="row.kind === 'branch' ? 'branch-tab' : 'tab-wrapper'"
+      :data-dnd-type="row.kind === 'branch' ? 'tab' : null"
+      :data-dnd-id="row.kind === 'branch' ? row.id : null"
+      :data-targeted="DnD.reactive.dstPin && dropId === row.id && (!row.first || DnD.reactive.dstSepId === row.id)"
+      :data-drop-edge="DnD.reactive.dstBarRowId === row.id ? DnD.reactive.dstBarEdge : ''"
+      :data-drop-inside="DnD.reactive.dstInPinned && DnD.reactive.dstParentId === row.id")
+      Tab(:tabId="row.id")
 </template>
 
 <script lang="ts" setup>
@@ -31,6 +39,7 @@ import * as Tabs from 'src/services/tabs.fg'
 import * as Mouse from 'src/services/mouse.fg'
 import * as DnD from 'src/services/drag-and-drop.fg'
 import Tab from './tab.vue'
+import PinnedSeparator from './pinned-separator.vue'
 import { NOID } from 'src/defaults'
 import * as Utils from 'src/utils'
 
@@ -44,15 +53,9 @@ const branches = computed<Record<ID, ID[]>>(() => {
   const panel = props.panel ?? Sidebar.panelsById[Sidebar.reactive.activePanelId]
   return Utils.isTabsPanel(panel) ? panel.reactive.pinnedBranches : {}
 })
-// Each pinned tab and then its branch, in one keyed list: a row that moves keeps its element
-const rows = computed(() => {
-  const out: { id: ID; branch: boolean }[] = []
-  for (const id of pinnedTabs.value) {
-    out.push({ id, branch: false })
-    for (const childId of branches.value[id] ?? []) out.push({ id: childId, branch: true })
-  }
-  return out
-})
+// Each pinned tab and then its branch, in one keyed list: a row that moves keeps its element;
+// a separator above the tab that starts its group
+const rows = computed(() => Tabs.pinnedRows(pinnedTabs.value, branches.value))
 const dropId = computed(() => {
   const tab = Tabs.list[DnD.reactive.dstIndex]
   if (!tab || !tab.pinned || (props.panel && tab.panelId !== props.panel.id)) return NOID

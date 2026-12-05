@@ -53,7 +53,7 @@
         .pending-mark
         .progress-spinner(v-if="Settings.state.animations")
         svg.progress-spinner(v-else): use(href="#icon_hourglass")
-        .child-count(v-if="tab.reactive.folded && tab.reactive.branchLen") {{tab.reactive.branchLen}}
+        .child-count(v-if="iconOnly && tab.reactive.folded && tab.reactive.branchLen") {{tab.reactive.branchLen}}
       .audio(
         v-if="tab.reactive.mediaAudible || tab.reactive.mediaMuted || tab.reactive.mediaPaused"
         @mousedown.stop.prevent="onAudioMouseDown($event, tab)"
@@ -85,6 +85,8 @@
             @blur="onCustomTitleBlur"
             @keydown="onCustomTitlteKD")
         .title(ref="titleEl") {{tab.customTitle ?? tab.title}}
+        //- fork: a folded row keeps its favicon, the count of its hidden tabs ends the row
+        .child-count.-row(v-if="tab.reactive.folded && tab.reactive.branchLen") {{tab.reactive.branchLen}}
     .close(
       v-if="!iconOnly && Settings.state.tabRmBtn !== 'none'"
       draggable="true"

@@ -462,11 +462,16 @@ export async function undoRemove(tabs: ItemInfo[], parents: Record<ID, ID>): Pro
     }
   }
 
-  // fork: section heads come back pinned, and their branches with them
-  for (const t of tabs) {
+  // fork: section heads come back pinned where they were, and their branches with them; a
+  // separator comes back to the tab it was on
+  const pinned = tabs.filter(t => t.pinned).sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+  for (const t of pinned) {
     const id = idsMap[t.id]
-    if (!t.pinned || id === undefined) continue
+    if (id === undefined) continue
     await browser.tabs.update(id, { pinned: true }).catch(() => {})
+    if (t.index !== undefined) await browser.tabs.move(id, { index: t.index }).catch(() => {})
+    const tab = Tabs.byId[id]
+    if (tab && t.sep !== undefined) Tabs.reclaimSep(tab, t.id, t.sep, t.sepFolded)
   }
 }
 

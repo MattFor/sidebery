@@ -193,3 +193,93 @@
   height: 100%
   background-color: transparent
   box-shadow: inset 0 0 0 2px var(--s-accent, var(--frame-el-overlay-selected-border))
+
+// ---
+// -- fork: a named separator row in the list; it folds the pinned tabs below it
+// -
+.PinnedTabsBar .sep-row
+  position: relative
+  width: 100%
+  flex-shrink: 0
+  // A drop at the next group's first tab that ends the group above
+  &:after
+    content: ''
+    position: absolute
+    display: none
+    top: 0
+    left: 0
+    width: 100%
+    height: 2px
+    z-index: 2000
+    background-color: var(--s-accent, var(--frame-el-overlay-selected-border))
+    pointer-events: none
+  &[data-targeted="true"]:after
+    display: block
+#root[data-drag="true"] .PinnedTabsBar[data-dnd-end="true"] .sep-row:last-child:after
+  display: block
+  top: auto
+  bottom: 0
+
+.PinnedSep
+  position: relative
+  display: flex
+  align-items: center
+  gap: 6px
+  height: 22px
+  margin: 2px var(--tabs-margin) 0
+  padding: 0 8px 0 calc(var(--tabs-padding) + 4px)
+  border-radius: var(--tabs-border-radius)
+  cursor: pointer
+  transition: opacity var(--d-norm), transform var(--d-norm)
+  &.-hidden
+    opacity: 0
+    transform: translateY(-8px)
+  &:hover
+    background-color: var(--frame-el-overlay-hover-bg)
+  .sep-exp
+    flex: none
+    width: 12px
+    height: 12px
+    fill: var(--frame-fg)
+    opacity: .5
+    transition: transform var(--d-fast)
+  &[data-folded="true"] .sep-exp
+    transform: rotateZ(-90deg)
+  .sep-name
+  .sep-input
+    flex: none
+    max-width: 75%
+    font: var(--tabs-font)
+    font-size: rem(13)
+    color: var(--frame-fg)
+    opacity: .75
+    overflow: hidden
+    text-overflow: ellipsis
+    white-space: nowrap
+  .sep-input
+    flex: 1
+    max-width: none
+    opacity: 1
+    padding: 0
+    border: none
+    background-color: transparent
+    outline: none
+  .sep-line
+    flex: 1
+    min-width: 12px
+    height: 1px
+    opacity: var(--sep-opacity)
+    background-image: linear-gradient(90deg, var(--frame-fg), var(--frame-fg) 85%, transparent)
+  .sep-count
+    flex: none
+    font: var(--tabs-font)
+    font-size: rem(13)
+    color: var(--frame-fg)
+    opacity: .6
+  &:hover .sep-exp
+  &:hover .sep-name
+    opacity: 1
+
+// Drag events land on the row, which holds the drop target
+#root[data-drag="true"] .PinnedSep
+  pointer-events: none

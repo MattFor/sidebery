@@ -34,6 +34,8 @@ export class MTab implements Tab {
   reopenOnFirstRequestInContainer?: string | undefined
   customTitle?: string | undefined
   customColor?: string | undefined
+  sep?: string | undefined
+  sepFolded?: boolean | undefined
   moving?: boolean | undefined
   previewImg?: string | undefined
   removing?: boolean | undefined
@@ -68,6 +70,8 @@ export class MTab implements Tab {
     branchColor: null,
     customColor: null,
     isGroup: false,
+    sep: null,
+    sepFolded: false,
   }
   sessionData?: TabSessionData | undefined
   titleEl?: HTMLElement | undefined

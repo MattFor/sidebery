@@ -182,6 +182,13 @@ export function open(type: MenuType, x?: number, y?: number, customForced?: bool
   }
 }
 
+/** fork: Sidebery's own menu with these options, for a row that is not a tab (a separator) */
+export function openOptions(opts: T.MenuOption[], x: number, y: number): void {
+  if (Mouse.isLocked()) return Mouse.resetClickLock()
+  isOpen = true
+  for (const cb of openCallbacks) cb([{ type: 'list', opts }], x, y)
+}
+
 function createOption(
   optName: string,
   prevOpt: T.MenuOption | undefined

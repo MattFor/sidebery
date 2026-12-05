@@ -37,6 +37,9 @@ export interface Tab extends NativeTab {
   reopenOnFirstRequestInContainer?: string
   customTitle?: string
   customColor?: string
+  /** fork: the name of the separator the pinned list draws above this pinned tab */
+  sep?: string
+  sepFolded?: boolean
   moving?: boolean
   removing?: boolean
   flashAnimationTimeout?: number
@@ -89,6 +92,8 @@ export interface ReactiveTabProps {
   branchColor: string | null
   customColor: string | null
   isGroup: boolean
+  sep: string | null
+  sepFolded: boolean
 }
 
 export interface BgTab extends NativeTab {
@@ -123,6 +128,8 @@ export interface TabCache {
   uniqWinId?: ID /* only for the first tab of window */
   customTitle?: string
   customColor?: string
+  sep?: string
+  sepFolded?: boolean
 
   index?: number
   isMissedGroup?: boolean
@@ -135,6 +142,8 @@ export interface TabSessionData {
   folded: boolean
   customTitle?: string
   customColor?: string
+  sep?: string
+  sepFolded?: boolean
 }
 
 export interface ActiveTabsHistory {
@@ -261,6 +270,8 @@ export interface ItemInfo {
   container?: string
   customTitle?: string
   customColor?: string
+  sep?: string
+  sepFolded?: boolean
 }
 
 export interface TabTreeData {
@@ -282,6 +293,8 @@ export interface RemovedTabInfo {
   children?: ID[]
   customTitle?: string
   customColor?: string
+  sep?: string
+  sepFolded?: boolean
 }
 
 export interface RecentlyClosedTabInfo {

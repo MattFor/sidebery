@@ -1980,6 +1980,15 @@ export const commonTranslations: Translations = {
   'menu.tab.pin_as_section': {
     en: 'Pin as section',
   },
+  'menu.tab.sep_add': {
+    en: 'Add separator above',
+  },
+  'menu.sep.rename': {
+    en: 'Rename separator',
+  },
+  'menu.sep.remove': {
+    en: 'Remove separator',
+  },
   'menu.tab.unpin': {
     en: 'Unpin',
     de: 'Lösen',

@@ -27,6 +27,7 @@ export async function pinAsSection(tabIds: ID[]): Promise<void> {
     }
   }
   if (!header.pinned) {
+    Tabs.openGroupOnPin(header.id)
     await browser.tabs.update(header.id, { pinned: true }).catch(err => {
       Logs.err('Tabs.pinAsSection: Cannot pin the header tab:', err)
     })

@@ -386,11 +386,9 @@
   fill: var(--tabs-activated-fg)
 
 #root[data-search="false"] .Tab[data-pin="false"][data-parent="true"] .fav:hover svg.fav-icon
-#root[data-search="false"] .Tab[data-pin="false"][data-parent="true"][data-folded="true"] .fav svg.fav-icon
   opacity: .2
 
 #root[data-search="false"] .Tab[data-pin="false"][data-parent="true"] .fav:hover img
-#root[data-search="false"] .Tab[data-pin="false"][data-parent="true"][data-folded="true"] .fav img
   opacity: .2
 
 .Tab[data-updated="true"] .fav-icon
@@ -441,9 +439,8 @@
   z-index: 1
   opacity: 1
 
+// fork: a folded row shows its arrow only on hover, like an open one (the count ends the row)
 #root[data-search="false"] .Tab[data-parent="true"][data-folded="true"] .fav .exp
-  z-index: 1
-  opacity: 1
   transform: rotateZ(-90deg)
 
 .Tab[data-pin="true"] .exp
@@ -585,6 +582,32 @@
 .Tab[data-loading="true"] .child-count
 .Tab[data-pending="true"] .child-count
   opacity: 0
+
+// fork: at the row end, after the title
+.Tab[data-folded="true"] .t-box
+  display: flex
+.Tab[data-folded="true"] .title
+  flex: 1
+  min-width: 0
+  mask-image: linear-gradient(-90deg, transparent, #000 8px)
+.Tab .child-count.-row
+.Tab[data-loading="true"] .child-count.-row
+.Tab[data-pending="true"] .child-count.-row
+  position: static
+  flex: none
+  width: auto
+  padding: 0 10px 0 6px
+  font: var(--tabs-font)
+  line-height: calc(var(--tabs-title-line-height) + var(--tabs-title-padding-vert))
+  opacity: .6
+.Tab[data-urgent-descendant="true"] .child-count.-row
+  color: var(--badge-urgent-bg)
+  opacity: 1
+#root[data-tabs-close-btn="always"] .Tab .child-count.-row
+  margin-right: 12px
+#root[data-search="true"] .Tab .child-count.-row
+.Tab[data-edit="true"] .child-count.-row
+  display: none
 
 // ---
 // -- Audio
