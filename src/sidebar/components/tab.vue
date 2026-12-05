@@ -31,6 +31,8 @@
   @mouseleave="onMouseLeave"
   @dblclick.prevent.stop="onDoubleClick")
   .dnd-layer(v-once data-dnd-type="tab" :data-dnd-id="tab.id")
+  //- fork: the containers this row lies in
+  .sep-box(v-for="(b, i) in boxes" :key="i" :data-pos="b.pos" :style="{ '--box-x': b.x }")
   .body
     .color-layer(v-if="tabColor" :style="{ '--tab-color': tabColor }")
     .flash-fx(ref="flashFxEl")
@@ -116,7 +118,7 @@ import * as Utils from 'src/utils'
 import * as Logs from 'src/services/logs'
 import * as Preview from 'src/services/tabs.fg.preview'
 
-const props = defineProps<{ tabId: ID; sticky?: boolean }>()
+const props = defineProps<{ tabId: ID; sticky?: boolean; boxes?: { x: number; pos: string }[] }>()
 const tab = Tabs.byId[props.tabId] as Tab
 const iconOnly =
   tab.pinned &&

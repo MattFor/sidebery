@@ -278,15 +278,21 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
     return option
   },
 
-  // fork: a named separator above the first selected pinned tab, in the pinned list
+  // fork: a named separator above the tab, or a container around the selected tabs
   sepAdd: () => {
-    const tab = Tabs.byId[Selection.ids()[0]]
-    if (!tab?.pinned || !Sidebar.pinnedBranchesInBar()) return
+    const ids = Selection.ids()
+    const tabs = Tabs.boxTabs(ids)
+    const tab = tabs[0]
+    if (!tab) return
+    const box = tabs.length > 1
     const option: MenuOption = {
-      label: translate('menu.tab.sep_add'),
+      label: translate(box ? 'menu.tab.sep_box' : 'menu.tab.sep_add'),
       icon: 'icon_edit',
-      inactive: tab.sep !== undefined,
-      onClick: () => Tabs.addSep(tab),
+      inactive: !box && tab.sep !== undefined,
+      onClick: () => {
+        if (!box) return Tabs.addSep(tab)
+        Tabs.boxSelected(ids).catch(err => Logs.err('Menu.sepBox', err))
+      },
     }
     if (!Settings.state.ctxMenuRenderInact && option.inactive) return
     return option

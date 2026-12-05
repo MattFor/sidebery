@@ -471,7 +471,14 @@ export async function undoRemove(tabs: ItemInfo[], parents: Record<ID, ID>): Pro
     await browser.tabs.update(id, { pinned: true }).catch(() => {})
     if (t.index !== undefined) await browser.tabs.move(id, { index: t.index }).catch(() => {})
     const tab = Tabs.byId[id]
-    if (tab && t.sep !== undefined) Tabs.reclaimSep(tab, t.id, t.sep, t.sepFolded)
+    if (tab && (t.sep !== undefined || t.sepEnd)) {
+      Tabs.reclaimSep(tab, t.id, t.sep, t.sepFolded, t.sepEnd)
+    }
+  }
+  for (const t of tabs) {
+    if (t.pinned || (t.sep === undefined && !t.sepEnd)) continue
+    const tab = Tabs.byId[idsMap[t.id] ?? NOID]
+    if (tab) Tabs.reclaimSep(tab, t.id, t.sep, t.sepFolded, t.sepEnd)
   }
 }
 

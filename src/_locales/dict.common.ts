@@ -1983,11 +1983,20 @@ export const commonTranslations: Translations = {
   'menu.tab.sep_add': {
     en: 'Add separator above',
   },
+  'menu.tab.sep_box': {
+    en: 'Put in a container',
+  },
   'menu.sep.rename': {
     en: 'Rename separator',
   },
   'menu.sep.remove': {
     en: 'Remove separator',
+  },
+  'menu.box.rename': {
+    en: 'Rename container',
+  },
+  'menu.box.remove': {
+    en: 'Remove container',
   },
   'menu.tab.unpin': {
     en: 'Unpin',

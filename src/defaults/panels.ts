@@ -116,6 +116,7 @@ export const TABS_PANEL_STATE: T.TabsPanel = {
     visibleTabIds: [],
     pinnedTabIds: [],
     pinnedBranches: {},
+    sepRows: null,
     badge: false,
     stickyTabIdsTop: [],
     stickyTabIdsBottom: [],

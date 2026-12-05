@@ -36,6 +36,7 @@ export class MTab implements Tab {
   customColor?: string | undefined
   sep?: string | undefined
   sepFolded?: boolean | undefined
+  sepEnd?: boolean | undefined
   moving?: boolean | undefined
   previewImg?: string | undefined
   removing?: boolean | undefined
@@ -72,6 +73,7 @@ export class MTab implements Tab {
     isGroup: false,
     sep: null,
     sepFolded: false,
+    sepEnd: false,
   }
   sessionData?: TabSessionData | undefined
   titleEl?: HTMLElement | undefined

@@ -1,18 +1,22 @@
 <template lang="pug">
-//- fork: a named separator in the pinned list; it folds the pinned tabs below it up to the next one
-.PinnedSep(
+//- fork: a named separator row; it folds its group. As a container's head it is the top of a box
+.TabSep(
   :data-folded="tab.reactive.sepFolded"
+  :data-box="!!box"
   :title="tab.reactive.sep || ''"
+  :style="{ '--sep-x': x ?? 0 }"
   @mousedown="onMouseDown"
   @mouseup="onMouseUp"
   @contextmenu.stop.prevent="onCtxMenu"
   @dblclick.stop.prevent)
+  .sep-box(v-for="(b, i) in boxes" :key="i" :data-pos="b.pos" :style="{ '--box-x': b.x }")
   svg.sep-exp: use(href="#icon_expand")
   input.sep-input(
     v-if="editing"
     ref="inputEl"
     :value="tab.sep"
     :maxlength="Tabs.SEP_NAME_MAX"
+    :placeholder="box ? translate('menu.box.rename') : ''"
     autocomplete="off"
     spellcheck="false"
     tabindex="-1"
@@ -21,7 +25,8 @@
     @blur="commit(true)"
     @keydown.stop="onKeyDown")
   .sep-name(v-else-if="tab.reactive.sep") {{tab.reactive.sep}}
-  .sep-line
+  .sep-line(v-if="!box")
+  .sep-space(v-else)
   .sep-count(v-if="tab.reactive.sepFolded && count") {{count}}
 </template>
 
@@ -33,7 +38,13 @@ import * as Tabs from 'src/services/tabs.fg'
 import * as Menu from 'src/services/menu.fg'
 import { NOID } from 'src/defaults'
 
-const props = defineProps<{ tabId: ID; count?: number }>()
+const props = defineProps<{
+  tabId: ID
+  count?: number
+  box?: boolean
+  x?: number
+  boxes?: { x: number; pos: string }[]
+}>()
 const tab = Tabs.byId[props.tabId] as Tab
 const inputEl = useTemplateRef('inputEl')
 const editing = computed(() => Tabs.sepEdit.id === tab.id)
@@ -67,17 +78,18 @@ function onMouseUp(e: MouseEvent): void {
 }
 
 function onCtxMenu(e: MouseEvent): void {
+  const box = props.box
   Menu.openOptions(
     [
       {
-        label: translate('menu.sep.rename'),
+        label: translate(box ? 'menu.box.rename' : 'menu.sep.rename'),
         icon: 'icon_edit',
         onClick: () => (Tabs.sepEdit.id = tab.id),
       },
       {
-        label: translate('menu.sep.remove'),
+        label: translate(box ? 'menu.box.remove' : 'menu.sep.remove'),
         icon: 'icon_remove',
-        onClick: () => Tabs.setSep(tab, undefined),
+        onClick: () => Tabs.removeSep(tab),
       },
     ],
     e.clientX,

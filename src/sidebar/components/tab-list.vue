@@ -1,6 +1,20 @@
 <template lang="pug">
 .TabList(ref="rootEl" @mouseleave="onMouseLeave")
-  TabComponent(v-for="id in panel.reactive.visibleTabIds" :key="id" :tabId="id")
+  //- fork: with separators the panel draws its rows: separators, then tabs in their containers
+  template(v-if="panel.reactive.sepRows")
+    template(v-for="row in panel.reactive.sepRows" :key="row.kind === 'sep' ? 's' + row.id : row.id")
+      TabSeparator(
+        v-if="row.kind === 'sep'"
+        data-dnd-type="separator"
+        :data-dnd-id="row.id"
+        :tabId="row.id"
+        :count="row.count"
+        :box="row.box"
+        :x="row.x"
+        :boxes="row.boxes")
+      TabComponent(v-else :tabId="row.id" :boxes="row.boxes" :data-drop-end="DnD.reactive.dstEndId === row.id")
+  template(v-else)
+    TabComponent(v-for="id in panel.reactive.visibleTabIds" :key="id" :tabId="id")
   NewTabBar(v-if="Settings.newTabBarPositionAfterTabs" :panel="panel")
   .scroll-retainer(ref="srEl")
   .bottom-space
@@ -14,7 +28,9 @@ import * as Sidebar from 'src/services/sidebar.fg'
 import * as Tabs from 'src/services/tabs.fg'
 import * as Logs from 'src/services/logs'
 import * as Mouse from 'src/services/mouse.fg'
+import * as DnD from 'src/services/drag-and-drop.fg'
 import TabComponent from './tab.vue'
+import TabSeparator from './tab-separator.vue'
 import NewTabBar from './bar.new-tab.vue'
 
 const rootEl = useTemplateRef('rootEl')

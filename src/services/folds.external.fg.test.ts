@@ -172,6 +172,7 @@ describe('The door for other extensions', () => {
       title: 'Docs',
       sep: null,
       sepFolded: false,
+      sepEnd: false,
     })
 
     vi.useFakeTimers()

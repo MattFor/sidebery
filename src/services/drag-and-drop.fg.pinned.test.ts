@@ -497,6 +497,88 @@ describe('Dropping tabs onto pinned tabs', () => {
       expect(panel.reactive.pinnedBranches).toStrictEqual({ 2: [1, 4, 5, 6, 7] })
     })
 
+    describe('containers', () => {
+      // Pinned 1 2 3 4 5; the container holds 2 and 3; 6 7 8 in 1's section; 9 in the panel
+      const BOX = [
+        { id: 1, pinned: true },
+        { id: 2, pinned: true, sep: 'Box' },
+        { id: 3, pinned: true, sepEnd: true },
+        { id: 4, pinned: true },
+        { id: 5, pinned: true },
+        { id: 6, parentId: 1 },
+        { id: 7, parentId: 1, sep: 'In' },
+        { id: 8, parentId: 1, sepEnd: true },
+        { id: 9 },
+      ]
+      const marks = () =>
+        Tabs.list
+          .filter(t => t.sep !== undefined || t.sepEnd)
+          .map(t => `${t.id}${t.sep !== undefined ? '<' + t.sep : ''}${t.sepEnd ? '>' : ''}`)
+      const drop = async (id: ID, e: DragEvent) => {
+        dragTab(id)
+        DnD.onDragEnter(e)
+        DnD.onDragMove(e)
+        await dropInBar(e)
+      }
+
+      test("a pinned tab dropped at a container's bottom edge ends it there", async () => {
+        setup(position, BOX)
+        dragTab(5)
+        const e = overTab(3, 0.9, true)
+        DnD.onDragEnter(e)
+        DnD.onDragMove(e)
+        expect(DnD.reactive.dstEndId).toBe(3)
+        await dropInBar(e)
+        expect(Tabs.list.filter(t => t.pinned).map(t => t.id)).toStrictEqual([1, 2, 3, 5, 4])
+        expect(marks()).toStrictEqual(['2<Box', '5>', '7<In', '8>'])
+      })
+
+      test("the next tab's top edge is outside the container", async () => {
+        setup(position, BOX)
+        await drop(5, overTab(4, 0.1, true))
+        expect(Tabs.list.filter(t => t.pinned).map(t => t.id)).toStrictEqual([1, 2, 3, 5, 4])
+        expect(marks()).toStrictEqual(['2<Box', '3>', '7<In', '8>'])
+      })
+
+      test('the last tab dragged out under itself leaves the container', async () => {
+        setup(position, BOX)
+        await drop(3, overTab(4, 0.1, true))
+        expect(Tabs.list.filter(t => t.pinned).map(t => t.id)).toStrictEqual([1, 2, 3, 4, 5])
+        expect(marks()).toStrictEqual(['2<Box>', '7<In', '8>'])
+      })
+
+      test('a tab dropped on the top edge of a container head goes first in it', async () => {
+        setup(position, BOX)
+        await drop(5, overTab(2, 0.1, true))
+        expect(Tabs.list.filter(t => t.pinned).map(t => t.id)).toStrictEqual([1, 5, 2, 3, 4])
+        expect(marks()).toStrictEqual(['5<Box', '3>', '7<In', '8>'])
+      })
+
+      test("a panel tab dropped at the bottom edge of a section's container ends it", async () => {
+        const { panel } = setup(position, BOX)
+        expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [6, 7, 8] })
+        await drop(9, overBarRow(8, 0.9))
+        expect(Tabs.byId[9]?.parentId).toBe(1)
+        expect(Tabs.byId[9]?.pinned).toBe(false)
+        expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [6, 7, 8, 9] })
+        expect(marks()).toStrictEqual(['2<Box', '3>', '7<In', '9>'])
+      })
+
+      test("a drop on a section's separator row puts the tab first in its container", async () => {
+        const { panel } = setup(position, BOX)
+        const row = document.createElement('div')
+        row.setAttribute('data-dnd-type', 'separator')
+        row.setAttribute('data-dnd-id', '7')
+        const bar = document.createElement('div')
+        bar.className = 'PinnedTabsBar'
+        bar.append(row)
+        await drop(9, { ...NO_KEYS, target: row, clientX: 1, clientY: 1 } as unknown as DragEvent)
+        expect(Tabs.byId[9]?.pinned).toBe(false)
+        expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [6, 9, 7, 8] })
+        expect(marks()).toStrictEqual(['2<Box', '3>', '9<In', '8>'])
+      })
+    })
+
     test('a drop on the bar below its rows still pins the tab last', async () => {
       setup(position, BRANCH)
       dragTab(7)

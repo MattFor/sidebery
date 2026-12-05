@@ -540,8 +540,10 @@ function recalcVisibleTabsInPanel(panelId: ID) {
   if (!Utils.isTabsPanel(panel)) return
 
   const pinnedBranches: Record<ID, ID[]> = {}
-  if (panel.filteredTabs) panel.reactive.visibleTabIds = panel.filteredTabs.map(t => t.id)
-  else {
+  if (panel.filteredTabs) {
+    panel.reactive.visibleTabIds = panel.filteredTabs.map(t => t.id)
+    panel.reactive.sepRows = null
+  } else {
     const inBar = pinnedBranchesInBar()
     const visibleTabIds = []
     for (const tab of panel.tabs) {
@@ -550,7 +552,16 @@ function recalcVisibleTabsInPanel(panelId: ID) {
       if (root) (pinnedBranches[root.id] ??= []).push(tab.id)
       else visibleTabIds.push(tab.id)
     }
-    panel.reactive.visibleTabIds = visibleTabIds
+    // fork: separators and containers; a folded group's tabs are not visible
+    const rows = Tabs.withSeps(
+      visibleTabIds.map(id => ({ id, kind: 'tab' as const })),
+      t => t.lvl
+    )
+    const hasSeps = rows.length !== visibleTabIds.length || rows.some(r => r.kind === 'sep')
+    panel.reactive.sepRows = hasSeps ? rows : null
+    panel.reactive.visibleTabIds = hasSeps
+      ? rows.filter(r => r.kind !== 'sep').map(r => r.id)
+      : visibleTabIds
   }
   panel.reactive.pinnedBranches = pinnedBranches
 
@@ -565,6 +576,7 @@ export function addToVisibleTabs(panelId: ID, tab: T.Tab) {
   if (panel.filteredTabs) return Search.search(undefined)
 
   if (pinnedBranchesInBar() && getPinnedRoot(tab)) return recalcVisibleTabsInPanel(panelId)
+  if (panel.reactive.sepRows || tab.sep !== undefined) return recalcVisibleTabsInPanel(panelId)
 
   if (tab.index === panel.endTabIndex) {
     panel.reactive.visibleTabIds.push(tab.id)
@@ -588,6 +600,7 @@ export function removeFromVisibleTabs(panelId: ID, tabId: ID) {
   const panel = panelsById[panelId]
   if (!Utils.isTabsPanel(panel)) return
 
+  if (panel.reactive.sepRows) return recalcVisibleTabsInPanel(panelId)
   const visibleTabIds = panel.reactive.visibleTabIds
   const index = visibleTabIds.indexOf(tabId)
   if (index !== -1) visibleTabIds.splice(index, 1)
@@ -768,6 +781,9 @@ function calcTabsBounds(panel: T.TabsPanel): T.ItemBounds[] {
     const oh = tab.el.offsetHeight - tm
     const hh = oh >> 1
     const hq = hh >> 1
+    // fork: a drop before a tab under a separator row lands above that row
+    const sepEl = tab.el.previousElementSibling as HTMLElement | null
+    const start = sepEl?.classList.contains('TabSep') ? sepEl.offsetTop : ot
     result.push({
       type: E.ItemBoundsType.Tab,
       id: tab.id,
@@ -776,7 +792,7 @@ function calcTabsBounds(panel: T.TabsPanel): T.ItemBounds[] {
       lvl: tab.lvl,
       folded: tab.folded,
       parent: tab.parentId,
-      start: ot,
+      start,
       top: ot + hq,
       center: ot + hh,
       bottom: ot + hh + hq,

@@ -150,6 +150,8 @@ export interface TabsPanelReactiveProps extends PanelCommonReactiveProps {
   pinnedTabIds: ID[]
   /** Pinned tab id -> visible rows of its branch, drawn under it in the pinned list */
   pinnedBranches: Record<ID, ID[]>
+  /** fork: the rows the panel draws when it shows separators, else null */
+  sepRows: import('src/services/tabs.fg.separators').SepRow[] | null
   badge: boolean
   stickyTabIdsTop: ID[]
   stickyTabIdsBottom: ID[]

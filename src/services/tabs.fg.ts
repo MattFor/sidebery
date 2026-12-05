@@ -168,6 +168,7 @@ export function mutateNativeTabToSideberyTab(nativeTab: T.NativeTab): T.Tab {
       isGroup: tab.isGroup,
       sep: tab.sep ?? null,
       sepFolded: !!tab.sepFolded,
+      sepEnd: !!tab.sepEnd,
     }
   }
 
@@ -529,6 +530,7 @@ function restoreTab(
       tab.reactive.sep = tab.sep = props.sep
       tab.reactive.sepFolded = tab.sepFolded = !!props.sepFolded
     }
+    if (props.sepEnd) tab.reactive.sepEnd = tab.sepEnd = true
   } else {
     Logs.warn(`Tabs.restoreTab: no props for: "${tab.id} i${tab.index} url${tab.url}"`)
   }
@@ -757,6 +759,7 @@ export function cacheTabsData(delay = 300): void {
       if (tab.customColor) info.customColor = tab.customColor
       if (tab.sep !== undefined) info.sep = tab.sep
       if (tab.sepFolded) info.sepFolded = true
+      if (tab.sepEnd) info.sepEnd = true
       data.push(info)
     }
 
@@ -816,7 +819,8 @@ function _saveTabData(tabId: ID, forced?: boolean): void {
       data.customColor === tab.customColor &&
       data.customTitle === tab.customTitle &&
       data.sep === tab.sep &&
-      !!data.sepFolded === !!tab.sepFolded
+      !!data.sepFolded === !!tab.sepFolded &&
+      !!data.sepEnd === !!tab.sepEnd
     ) {
       return
     }
@@ -843,6 +847,7 @@ function _saveTabData(tabId: ID, forced?: boolean): void {
   else data.customColor = undefined
   data.sep = tab.sep
   data.sepFolded = tab.sepFolded || undefined
+  data.sepEnd = tab.sepEnd || undefined
 
   // Logs.info('Tabs.saveTabData: Saving...', tabId, { ...data })
   Door.changed()
@@ -2598,6 +2603,7 @@ export function getTabInfo(id: ID, setPanelId?: boolean): T.ItemInfo | undefined
   if (tab.customColor) info.customColor = tab.customColor
   if (tab.sep !== undefined) info.sep = tab.sep
   if (tab.sepFolded) info.sepFolded = true
+  if (tab.sepEnd) info.sepEnd = true
   if (setPanelId) info.panelId = tab.panelId
 
   return info
@@ -2624,6 +2630,7 @@ export function getTabsInfo(ids: ID[], setPanelId?: boolean): T.ItemInfo[] {
       if (tab.customColor) info.customColor = tab.customColor
       if (tab.sep !== undefined) info.sep = tab.sep
       if (tab.sepFolded) info.sepFolded = true
+      if (tab.sepEnd) info.sepEnd = true
       if (setPanelId) info.panelId = tab.panelId
       items.push(info)
 

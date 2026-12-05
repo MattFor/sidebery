@@ -220,14 +220,17 @@
   top: auto
   bottom: 0
 
-.PinnedSep
+// fork: a separator row, in the pinned list and in the panel. A container's head is the top of
+// its box; the box goes on through the rows of its group (.sep-box segments, drawn on each row)
+.TabSep
   position: relative
+  isolation: isolate
   display: flex
   align-items: center
   gap: 6px
   height: 22px
   margin: 2px var(--tabs-margin) 0
-  padding: 0 8px 0 calc(var(--tabs-padding) + 4px)
+  padding: 0 8px 0 calc(var(--tabs-padding) + 4px + var(--sep-x, 0) * var(--tabs-indent))
   border-radius: var(--tabs-border-radius)
   cursor: pointer
   transition: opacity var(--d-norm), transform var(--d-norm)
@@ -237,6 +240,7 @@
   &:hover
     background-color: var(--frame-el-overlay-hover-bg)
   .sep-exp
+    position: relative
     flex: none
     width: 12px
     height: 12px
@@ -247,6 +251,7 @@
     transform: rotateZ(-90deg)
   .sep-name
   .sep-input
+    position: relative
     flex: none
     max-width: 75%
     font: var(--tabs-font)
@@ -270,7 +275,10 @@
     height: 1px
     opacity: var(--sep-opacity)
     background-image: linear-gradient(90deg, var(--frame-fg), var(--frame-fg) 85%, transparent)
+  .sep-space
+    flex: 1
   .sep-count
+    position: relative
     flex: none
     font: var(--tabs-font)
     font-size: rem(13)
@@ -280,6 +288,59 @@
   &:hover .sep-name
     opacity: 1
 
+// A container's head: its name reads as the box's title
+.TabSep[data-box="true"]
+  margin-top: 3px
+  .sep-name
+    max-width: none
+    flex: 0 1 auto
+    font-weight: 600
+    opacity: .85
+  &:hover
+    background-color: transparent
+  &:hover .sep-box
+    background-color: var(--frame-el-overlay-hover-bg)
+
+// One segment of a container's box on a row: the tint under the row, the frame above it
+.sep-box
+  --sep-box-border: @css{color-mix(in srgb, var(--frame-fg) 22%, transparent)}
+  --sep-box-bg: @css{color-mix(in srgb, var(--frame-fg) 4%, transparent)}
+  position: absolute
+  top: 0
+  bottom: 0
+  left: calc(var(--box-x, 0) * var(--tabs-indent))
+  right: 0
+  background-color: var(--sep-box-bg)
+  pointer-events: none
+  &:before
+    content: ''
+    position: absolute
+    inset: 0
+    z-index: 30
+    border: 1px solid var(--sep-box-border)
+    border-top-width: 0
+    border-bottom-width: 0
+    pointer-events: none
+  &[data-pos="top"]
+  &[data-pos="top"]:before
+    border-radius: var(--tabs-border-radius) var(--tabs-border-radius) 0 0
+  &[data-pos="top"]:before
+    border-top-width: 1px
+  &[data-pos="end"]
+  &[data-pos="end"]:before
+    border-radius: 0 0 var(--tabs-border-radius) var(--tabs-border-radius)
+  &[data-pos="end"]:before
+    border-bottom-width: 1px
+  &[data-pos="solo"]
+  &[data-pos="solo"]:before
+    border-radius: var(--tabs-border-radius)
+  &[data-pos="solo"]:before
+    border-width: 1px
+// A drop at a container's bottom puts the tabs last in it
+[data-drop-end="true"] .sep-box:before
+  border-bottom: 2px solid var(--s-accent, var(--frame-el-overlay-selected-border))
+
 // Drag events land on the row, which holds the drop target
-#root[data-drag="true"] .PinnedSep
+#root[data-drag="true"] .TabSep > *
+#root[data-drag="true"] .sep-row .TabSep
   pointer-events: none

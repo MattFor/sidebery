@@ -122,6 +122,16 @@ export async function move(
   if (dstTab?.pinned && !dst.pinned) return
   if (!tabs.length) return
 
+  // fork: a tab that leaves its siblings leaves its separator and end mark to the rest of its group
+  const movedIds = new Set(tabsInfo.map(t => t.id))
+  for (const tab of normalTabs) {
+    if (movedIds.has(tab.parentId)) continue
+    const panelSame = dst.panelId === undefined || dst.panelId === tab.panelId
+    if (dst.pinned || tab.parentId !== dst.parentId || !panelSame) {
+      Tabs.handOverSep(tab, movedIds, true)
+    }
+  }
+
   // Switch panelId of pinned tabs and exclude them from general list
   if (
     pinnedTabs.length &&
@@ -283,7 +293,7 @@ export async function move(
   Tabs.updateTabsTree()
   Sidebar.recalcTabsPanels()
   // fork: a tab pinned or moved into a folded group opens it
-  if (dst.pinned && tabs[0]) Tabs.showSepGroupOf(tabs[0])
+  if (tabs[0]) Tabs.showSepGroupOf(tabs[0])
   if (srcPanelId) Sidebar.recalcVisibleTabs(srcPanelId)
   if (dst.panelId && dst.panelId !== srcPanelId) Sidebar.recalcVisibleTabs(dst.panelId)
 

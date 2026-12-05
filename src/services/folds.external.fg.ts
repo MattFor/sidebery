@@ -20,6 +20,7 @@ interface DoorMessage {
   title?: unknown
   sep?: unknown
   sepFolded?: unknown
+  sepEnd?: unknown
 }
 
 type ExternalListener = (
@@ -57,6 +58,7 @@ function tree() {
     title: t.customTitle ?? null,
     sep: t.sep ?? null,
     sepFolded: !!t.sepFolded,
+    sepEnd: !!t.sepEnd,
   }))
 }
 
@@ -134,7 +136,7 @@ async function arrange(raw: unknown): Promise<boolean> {
 }
 
 function set(msg: DoorMessage, tab: T.Tab): boolean {
-  const { color, title, sep, sepFolded } = msg
+  const { color, title, sep, sepFolded, sepEnd } = msg
   const badColor =
     color !== undefined &&
     color !== null &&
@@ -145,13 +147,15 @@ function set(msg: DoorMessage, tab: T.Tab): boolean {
     (sep !== undefined &&
       sep !== null &&
       !(typeof sep === 'string' && sep.length <= Tabs.SEP_NAME_MAX)) ||
-    (sepFolded !== undefined && typeof sepFolded !== 'boolean')
+    (sepFolded !== undefined && typeof sepFolded !== 'boolean') ||
+    (sepEnd !== undefined && typeof sepEnd !== 'boolean')
   if (badColor || badTitle || badSep) return false
   // a missing field leaves what is there
   if (sep !== undefined || sepFolded !== undefined) {
     const name = sep === undefined ? tab.sep : ((sep as string | null) ?? undefined)
     Tabs.setSep(tab, name, sepFolded === undefined ? !!tab.sepFolded : (sepFolded as boolean))
   }
+  if (sepEnd !== undefined) Tabs.setSepEnd(tab, sepEnd as boolean)
   if (color !== undefined && (color ?? undefined) !== tab.customColor) {
     Tabs.setCustomColor([tab.id], (color as string | null) ?? 'toolbar')
   }

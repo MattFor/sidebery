@@ -50,6 +50,8 @@ export interface DragAndDropState {
   dstBarEdge: '' | 'before' | 'after'
   /** fork: the dropped tabs go first in the group of this separator's tab */
   dstSepId: ID
+  /** fork: the dropped tabs go last in the container this tab ends */
+  dstEndId: ID
 
   dragTooltipTitle: string
   dragTooltipInfo: string
@@ -71,6 +73,7 @@ export let reactive: DragAndDropState = {
   dstBarRowId: D.NOID,
   dstBarEdge: '',
   dstSepId: D.NOID,
+  dstEndId: D.NOID,
   dragTooltipTitle: '',
   dragTooltipInfo: '',
 }
@@ -221,6 +224,7 @@ export function reset(): void {
   reactive.dstInPinned = false
   reactive.dstBarRowId = D.NOID
   reactive.dstSepId = D.NOID
+  reactive.dstEndId = D.NOID
   reactive.dstParentId = D.NOID
 
   reactive.isStarted = isStarted = false
@@ -493,9 +497,11 @@ function setPinnedTabDst(e: DragEvent, tab: T.Tab): void {
   reactive.dstPin = where !== 'inside'
   reactive.dstIndex = where === 'after' ? tab.index + 1 : tab.index
   reactive.dstParentId = where === 'inside' ? tab.id : D.NOID
-  // fork: the edge under a separator puts the tabs first in its group
-  const underSep = where === 'before' && tab.sep !== undefined && Sidebar.pinnedBranchesInBar()
-  reactive.dstSepId = underSep ? tab.id : D.NOID
+  // fork: the edge under a separator puts the tabs first in its group; the bottom edge of a
+  // container's last tab puts them last in it
+  const inBar = Sidebar.pinnedBranchesInBar()
+  reactive.dstSepId = where === 'before' && tab.sep !== undefined && inBar ? tab.id : D.NOID
+  reactive.dstEndId = where === 'after' && tab.sepEnd && inBar ? tab.id : D.NOID
   if (where !== 'inside') return
 
   // The panel that shows this pinned tab's branch
@@ -515,6 +521,10 @@ function setBranchRowDst(tab: T.Tab, where: 'before' | 'inside' | 'after'): void
   reactive.dstPanelId = tab.panelId
   reactive.dstBarRowId = where === 'inside' ? D.NOID : tab.id
   reactive.dstBarEdge = where === 'inside' ? '' : where
+  // fork: under a separator, or last in the container this tab ends when its branch is shut
+  const shut = !tab.isParent || tab.folded
+  reactive.dstSepId = where === 'before' && tab.sep !== undefined ? tab.id : D.NOID
+  reactive.dstEndId = where === 'after' && tab.sepEnd && shut ? tab.id : D.NOID
   if (where === 'inside') {
     reactive.dstIndex = tab.index
     reactive.dstParentId = tab.id
@@ -528,6 +538,22 @@ function setBranchRowDst(tab: T.Tab, where: 'before' | 'inside' | 'after'): void
     reactive.dstIndex = tab.index + (Tabs.getBranchLen(tab.id) ?? 0) + 1
     reactive.dstParentId = tab.parentId
   }
+}
+
+/** fork: a drop on a separator puts the tabs first in its group */
+function setSepDst(tab: T.Tab): void {
+  reactive.dstType = E.DropType.Tabs
+  reactive.dstPin = tab.pinned
+  reactive.dstInPinned = false
+  reactive.dstIndex = tab.index
+  reactive.dstParentId = tab.pinned ? D.NOID : tab.parentId
+  reactive.dstPanelId = tab.panelId
+  reactive.dstSepId = tab.id
+  reactive.dstEndId = D.NOID
+  reactive.pointerLvl = tab.pinned ? 0 : tab.lvl
+  // in a pinned tab's branch the row's top edge shows it, and the bar does not pin it
+  reactive.dstBarRowId = tab.pinned ? D.NOID : tab.id
+  reactive.dstBarEdge = tab.pinned ? '' : 'before'
 }
 
 /**
@@ -575,15 +601,45 @@ function withoutPinnedBranch(dragged: T.DragItem[]): T.DragItem[] {
 /**
  * fork: a separator stays where it is when the tab under it is dragged away; it goes to the next
  * tab of its group. A drop under its own separator, or just below itself, keeps the tab first.
- * A drop just above its separator ends the group above.
+ * A drop just above its separator ends the group above. A container's end mark goes to the tab
+ * before; a drop at its own bottom edge, or just above itself, keeps it.
  */
-function moveSeps(dragged: T.DragItem[], dst: T.DstPlaceInfo, sepDstId: ID): void {
+function moveSeps(dragged: T.DragItem[], dst: T.DstPlaceInfo, sepDstId: ID, endDstId: ID): void {
   const leaving = new Set(dragged.map(i => i.id))
   for (const item of dragged) {
     const tab = Tabs.byId[item.id]
-    if (tab?.sep === undefined || tab.id === sepDstId) continue
-    const stays = sepDstId === D.NOID && dst.pinned && dst.index === tab.index + 1
-    if (!stays) Tabs.handOverSep(tab, leaving, !dst.pinned)
+    if (!tab || (tab.sep === undefined && !tab.sepEnd) || leaving.has(tab.parentId)) continue
+    const panelOk = tab.pinned && Settings.state.pinnedTabsPosition !== 'panel'
+    const same =
+      !!dst.pinned === tab.pinned &&
+      (tab.pinned || dst.parentId === tab.parentId) &&
+      (panelOk || dst.panelId === undefined || dst.panelId === tab.panelId)
+    const keepSep =
+      tab.sep === undefined ||
+      tab.id === sepDstId ||
+      (same && sepDstId === D.NOID && dst.index === tab.index + 1)
+    const keepEnd =
+      !tab.sepEnd || tab.id === endDstId || (same && endDstId === D.NOID && dst.index === tab.index)
+    if (keepSep && keepEnd) continue
+    Tabs.handOverSep(tab, leaving, !same, keepSep ? 'end' : keepEnd ? 'sep' : undefined)
+  }
+}
+
+/** fork: tabs dropped under a separator start its group; at a container's bottom they end it */
+function takeSeps(dragged: T.DragItem[], sepDstId: ID, endDstId: ID): void {
+  const ids = new Set(dragged.map(i => i.id))
+  const tops = dragged.filter(i => !ids.has(i.parentId ?? D.NOID))
+  const first = Tabs.byId[tops[0]?.id ?? D.NOID]
+  const last = Tabs.byId[tops[tops.length - 1]?.id ?? D.NOID]
+  const holder = Tabs.byId[sepDstId]
+  if (holder?.sep !== undefined && first && first !== holder) {
+    Tabs.setSep(first, holder.sep)
+    Tabs.setSep(holder, undefined)
+  }
+  const ender = Tabs.byId[endDstId]
+  if (ender?.sepEnd && last && last !== ender) {
+    Tabs.setSepEnd(last, true)
+    Tabs.setSepEnd(ender, false)
   }
 }
 
@@ -697,6 +753,7 @@ export function onDragEnter(e: DragEvent): void {
   }
   DnD.reactive.dstBarRowId = D.NOID
   DnD.reactive.dstSepId = D.NOID
+  DnD.reactive.dstEndId = D.NOID
 
   DnD.reactive.pointerHover = false
 
@@ -835,14 +892,7 @@ export function onDragEnter(e: DragEvent): void {
   // fork: a drop on a separator puts the tabs first in its group
   if (type === 'separator' && id) {
     const tab = Tabs.byId[id]
-    if (tab) {
-      DnD.reactive.dstType = E.DropType.Tabs
-      DnD.reactive.dstPin = true
-      DnD.reactive.dstIndex = tab.index
-      DnD.reactive.dstParentId = D.NOID
-      DnD.reactive.dstPanelId = tab.panelId
-      DnD.reactive.dstSepId = tab.id
-    }
+    if (tab) setSepDst(tab)
   }
 
   if (type === 'tab' && id) {
@@ -1069,6 +1119,22 @@ export function onDragMove(e: DragEvent): void {
     resetExpandTimeout()
   }
 
+  // fork: a separator row in the panel puts the tabs first in its group
+  const sepTab = target.getAttribute?.('data-dnd-type') === 'separator' && !inPinnedBar(e)
+  const head = sepTab ? Tabs.byId[target.getAttribute('data-dnd-id') ?? D.NOID] : undefined
+  if (head) {
+    setSepDst(head)
+    dropPos = target.offsetTop + target.offsetHeight - 12
+    if (pointerPos !== dropPos) {
+      resetTabActivateTimeout()
+      pointerPos = dropPos
+      pointerEl.style.transform = `translateY(${pointerPos}px)`
+      DnD.reactive.pointerMode = DndPointerMode.Between
+    }
+    return
+  }
+  if (!inPinnedBar(e)) DnD.reactive.dstSepId = DnD.reactive.dstEndId = D.NOID
+
   // Empty
   if (boundsLen === 0) {
     dropPos = -12
@@ -1099,6 +1165,8 @@ export function onDragMove(e: DragEvent): void {
       const pinParent = slot.type === E.ItemBoundsType.Tab && Tabs.byId[slot.parent]?.pinned
       DnD.reactive.dstParentId = pinParent ? D.NOID : slot.parent
     }
+    // fork: the last row's own bottom keeps the tabs in the container it ends
+    if (y < slot.end) DnD.reactive.dstEndId = Tabs.boxEndBefore(DnD.reactive.dstParentId, slot.id)
 
     return
   }
@@ -1176,6 +1244,11 @@ export function onDragMove(e: DragEvent): void {
           DnD.reactive.dstIndex = index
           DnD.reactive.dstParentId = parentSlot?.id ?? D.NOID
         }
+      }
+      // fork: the bottom of a container's last row keeps the tabs in it; the next row's top does not
+      if (slot.type === E.ItemBoundsType.Tab && prevSlot) {
+        const end = y < prevSlot.end && Tabs.boxEndBefore(DnD.reactive.dstParentId, prevSlot.id)
+        DnD.reactive.dstEndId = end || D.NOID
       }
       break
     }
@@ -1302,6 +1375,7 @@ export async function onDrop(e: DragEvent): Promise<void> {
   const src = getSrcInfo()
   const dst = getDstInfo()
   const sepDstId = DnD.reactive.dstSepId
+  const endDstId = DnD.reactive.dstEndId
   const unpins = srcT === E.DragType.Tabs && toTabs && dst.pinned === false
   const dndItems = unpins && srcWinId === Windows.id ? withPinnedBranch(DnD.items) : DnD.items
 
@@ -1406,17 +1480,11 @@ export async function onDrop(e: DragEvent): Promise<void> {
 
     const pinsTree = dst.pinned && Sidebar.pinnedBranchesInBar() && !Settings.state.pinnedAutoGroup
     const moves = DnD.dropMode !== 'copy' && !reopenNeeded && srcWinId === Windows.id
-    if (moves) moveSeps(dndItems, dst, sepDstId)
+    if (moves) moveSeps(dndItems, dst, sepDstId, endDstId)
     if (DnD.dropMode === 'copy') await Tabs.open(dndItems, dst)
     else if (reopenNeeded) await Tabs.reopen(dndItems, dst)
     else await Tabs.move(pinsTree ? withoutPinnedBranch(dndItems) : dndItems, src, dst)
-    // fork: tabs dropped under a separator start its group
-    const holder = Tabs.byId[sepDstId]
-    const first = moves ? Tabs.byId[dndItems[0]?.id ?? D.NOID] : undefined
-    if (holder?.sep !== undefined && first && first !== holder) {
-      Tabs.setSep(first, holder.sep)
-      Tabs.setSep(holder, undefined)
-    }
+    if (moves) takeSeps(dndItems, sepDstId, endDstId)
   }
 
   // Tabs to bookmarks

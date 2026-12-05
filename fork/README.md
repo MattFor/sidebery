@@ -22,20 +22,27 @@ becomes a normal tab in that branch and keeps its own children. A tab dragged ou
 where it is dropped: beside a branch row it stays in that branch, on the edge of a pinned tab it is
 pinned there. The list's rows fade in and slide as the tab list's rows do.
 
-That list can also hold named separators. A separator sits above a pinned tab and groups the pinned
-tabs below it, each with its branch, up to the next separator. Add one with "Add separator above"
-in a pinned tab's menu. Click a separator to fold or open its group. Right-click it to rename or
-remove it. Drop tabs on a separator to put them first in its group. When the first tab of a group
-closes, is unpinned or is dragged away, the separator stays and the next tab of the group holds it.
+Every tab list can also hold named separators and containers: the pinned list, a branch and the
+panel, at any level. A separator is a named line above a tab. It groups that tab and the tabs after
+it on the same level, each with its branch, up to the next separator. A container is a framed box
+around exactly the tabs it holds. Add a separator with "Add separator above" in a tab's menu. Select
+two or more tabs and choose "Put in a container" to box them. Tabs that are apart move together
+under the first one.
+
+Click a separator or a container's head to fold or open it. Right-click it to rename or remove it.
+Drop tabs on its head to put them first in it. Drop a tab on the lower edge of a container's last
+tab to make it the last one. When the first or the last tab of a group closes or is dragged away,
+the group stays and the next tab inside takes its place.
 
 ## Usage
 
 From another extension, with Sidebery's own id (`{3c078156-979c-498b-8990-85f7987dd929}`):
 
 ```js
-// every tab of the window in order: [{ id, parentId, folded, color, title, sep, sepFolded }]
+// every tab of the window in order: [{ id, parentId, folded, color, title, sep, sepFolded, sepEnd }]
 // (parentId -1 for none; color, title and sep null when not set; sep is the name of the
-// separator drawn above that pinned tab, '' for one without a name)
+// separator drawn above that tab, '' for one without a name; sepEnd marks the last tab
+// of a container: the separator above it on the same level heads that container)
 await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-tree', windowId })
 
 // put these tabs in this order under these parents, in place (nothing reloads);
@@ -50,17 +57,18 @@ await browser.runtime.sendMessage(SIDEBERY, {
 // fold or expand; resolves true when the branch is now in that state
 await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-fold', tabId, folded: true })
 
-// custom color and title, the separator above a pinned tab and its fold;
+// custom color and title, the separator above a tab and its fold, a container's end;
 // null clears, a missing key leaves it as it is
 await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-set', tabId, color: 'red', title: 'Docs' })
 await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-set', tabId, sep: 'Dev', sepFolded: true })
+await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-set', tabId: lastId, sepEnd: true })
 
 // ids of the tabs that head a folded branch (older form of sidebery-tree)
 await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-folds', windowId })
 ```
 
 An extension that asked for `sidebery-tree` then gets `{ type: 'sidebery-changed', windowId }` in its
-`runtime.onMessageExternal` whenever a tab's parent, fold, panel, color, title or separator changes there. The
+`runtime.onMessageExternal` whenever a tab's parent, fold, panel, color, title, separator or container changes there. The
 notices stop when one cannot be delivered; ask for the tree again to get them back.
 
 Only a window whose Sidebery sidebar is open answers. A tab without children cannot be folded. A

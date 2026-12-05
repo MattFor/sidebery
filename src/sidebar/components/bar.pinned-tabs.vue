@@ -17,16 +17,17 @@
       data-dnd-type="separator"
       :data-dnd-id="row.id"
       :data-targeted="DnD.reactive.dstPin && dropId === row.id && DnD.reactive.dstSepId !== row.id")
-      PinnedSeparator(:tabId="row.id" :count="row.count")
+      TabSeparator(:tabId="row.id" :count="row.count" :box="row.box" :x="row.x" :boxes="row.boxes")
     div(
       v-else
       :class="row.kind === 'branch' ? 'branch-tab' : 'tab-wrapper'"
       :data-dnd-type="row.kind === 'branch' ? 'tab' : null"
       :data-dnd-id="row.kind === 'branch' ? row.id : null"
-      :data-targeted="DnD.reactive.dstPin && dropId === row.id && (!row.first || DnD.reactive.dstSepId === row.id)"
+      :data-targeted="DnD.reactive.dstPin && dropId === row.id && DnD.reactive.dstEndId === NOID && (!row.first || DnD.reactive.dstSepId === row.id)"
+      :data-drop-end="DnD.reactive.dstEndId === row.id"
       :data-drop-edge="DnD.reactive.dstBarRowId === row.id ? DnD.reactive.dstBarEdge : ''"
       :data-drop-inside="DnD.reactive.dstInPinned && DnD.reactive.dstParentId === row.id")
-      Tab(:tabId="row.id")
+      Tab(:tabId="row.id" :boxes="row.boxes")
 </template>
 
 <script lang="ts" setup>
@@ -39,7 +40,7 @@ import * as Tabs from 'src/services/tabs.fg'
 import * as Mouse from 'src/services/mouse.fg'
 import * as DnD from 'src/services/drag-and-drop.fg'
 import Tab from './tab.vue'
-import PinnedSeparator from './pinned-separator.vue'
+import TabSeparator from './tab-separator.vue'
 import { NOID } from 'src/defaults'
 import * as Utils from 'src/utils'
 

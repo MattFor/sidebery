@@ -534,10 +534,10 @@ async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
   if (reopenedTabInfo?.customColor) {
     tab.reactive.customColor = tab.customColor = reopenedTabInfo.customColor
   }
-  if (reopenedTabInfo?.sep !== undefined) {
-    const { id, sep, sepFolded } = reopenedTabInfo
+  if (reopenedTabInfo?.sep !== undefined || reopenedTabInfo?.sepEnd) {
+    const { id, sep, sepFolded, sepEnd } = reopenedTabInfo
     // fork: once the tab is in the list
-    queueMicrotask(() => Tabs.reclaimSep(tab, id, sep, sepFolded))
+    queueMicrotask(() => Tabs.reclaimSep(tab, id, sep, sepFolded, sepEnd))
   }
 
   // Check if tab should be reopened in different container
@@ -1312,6 +1312,7 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
       customColor: tab.customColor,
       sep: tab.sep,
       sepFolded: tab.sepFolded,
+      sepEnd: tab.sepEnd,
     }
     Tabs.removedTabs.unshift(removedTabInfo)
     if (Tabs.removedTabs.length > 64) {
