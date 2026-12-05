@@ -31,8 +31,8 @@ under the first one.
 
 Click a separator or a container's head to fold or open it. Right-click it to rename or remove it.
 Drop tabs on its head to put them first in it. Drop a tab on the lower edge of a container's last
-tab to make it the last one. When the first or the last tab of a group closes or is dragged away,
-the group stays and the next tab inside takes its place.
+tab to make it the last one. When the first or last tab of a group closes or is dragged away, the
+group stays: the tab beside it inside the group takes over its mark.
 
 ## Usage
 
