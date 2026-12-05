@@ -1048,4 +1048,31 @@ describe('Pinned tabs tree folding', () => {
     expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4, 5] })
     expect(panel.reactive.visibleTabIds).toStrictEqual([3])
   })
+
+  test('a section head moved within the pinned tabs keeps its branch and its fold', async () => {
+    const panel = setupPanel('p1')
+    Windows.setCurrentId(10)
+    ;(browser.tabs as any).move = vi.fn(() => Promise.resolve([]))
+    addMTab({ id: 1, pinned: true })
+    const head = addMTab({ id: 2, pinned: true })
+    addMTab({ id: 3, pinned: true })
+    addMTab({ id: 4, parentId: 2 })
+    addMTab({ id: 5, parentId: 4 })
+    addMTab({ id: 6, parentId: 2 })
+    addMTab({ id: 7 })
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    head.reactive.folded = head.folded = true
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+
+    // the drop sends the head alone (withoutPinnedBranch)
+    const src = { windowId: 10, panelId: 'p1', pinned: true }
+    await Tabs.move([{ id: 2 }], src, { windowId: 10, panelId: 'p1', pinned: true, index: 3 })
+    expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 3, 2, 4, 5, 6, 7])
+    expect([4, 5, 6].map(id => Tabs.byId[id]?.parentId)).toStrictEqual([2, 4, 2])
+    expect(head.folded).toBe(true)
+    expect(Tabs.getBranch(head, false).map(t => t.id)).toStrictEqual([4, 5, 6])
+    expect(panel.reactive.visibleTabIds).toStrictEqual([7])
+  })
 })

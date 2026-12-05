@@ -203,8 +203,10 @@ export async function move(
   for (const tab of tabs) {
     const parentStayStill = !ids.includes(tab.parentId)
 
-    // Update parentId of orphans; a pinned tab keeps its children (Tabs.pinTabs does too)
-    if (tab.isParent && parentStayStill && !toPin) {
+    // Update parentId of orphans; a pinned tab keeps its children (Tabs.pinTabs does too), also
+    // when it moves within the pinned tabs: its branch stays where it is and still follows it
+    const staysPinned = tab.pinned && dst.pinned
+    if (tab.isParent && parentStayStill && !toPin && !staysPinned) {
       const branch = Tabs.getBranch(tab, false)
       for (const child of branch) {
         if (ids.includes(child.id) || !ids.includes(child.parentId)) continue
