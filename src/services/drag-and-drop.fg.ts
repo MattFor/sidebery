@@ -528,23 +528,41 @@ function setBranchRowDst(tab: T.Tab, where: 'before' | 'inside' | 'after'): void
  * or Tabs.move would hand its children to nobody.
  */
 function withPinnedBranch(dragged: T.DragItem[]): T.DragItem[] {
-  // ponytail: one dragged tab only; several need Tabs.move to cut tabs out of index order
-  const tab = dragged.length === 1 ? Tabs.byId[dragged[0].id] : undefined
-  if (!tab?.pinned || !tab.isParent) return dragged
-  const out = [...dragged]
-  Tabs.forEachDescendant(tab, t => {
-    out.push({
-      id: t.id,
-      url: t.url,
-      title: t.title,
-      parentId: t.parentId,
-      container: t.cookieStoreId,
-      customTitle: t.customTitle,
-      customColor: t.customColor,
-      folded: t.folded,
+  const ids = new Set<ID>()
+  const out: T.DragItem[] = []
+  for (const item of dragged) {
+    if (ids.has(item.id)) continue
+    ids.add(item.id)
+    out.push(item)
+    const tab = Tabs.byId[item.id]
+    if (!tab?.pinned || !tab.isParent) continue
+    // Right after it, so the branch lands under it
+    Tabs.forEachDescendant(tab, t => {
+      if (ids.has(t.id)) return
+      ids.add(t.id)
+      out.push({
+        id: t.id,
+        url: t.url,
+        title: t.title,
+        parentId: t.parentId,
+        container: t.cookieStoreId,
+        customTitle: t.customTitle,
+        customColor: t.customColor,
+        folded: t.folded,
+      })
     })
-  })
+  }
   return out
+}
+
+/**
+ * A branch dropped among pinned tabs that draw their branches: only its root is pinned, the rest
+ * stay normal tabs under it, as children of a pinned tab always are. Pinning them all would break
+ * a section apart.
+ */
+function withoutPinnedBranch(dragged: T.DragItem[]): T.DragItem[] {
+  const ids = new Set(dragged.map(i => i.id))
+  return dragged.filter(i => !ids.has(Tabs.byId[i.id]?.parentId ?? D.NOID))
 }
 
 /**
@@ -1349,9 +1367,10 @@ export async function onDrop(e: DragEvent): Promise<void> {
   if ((fromTabs && toTabs) || (fromTabs && toTabsPanel) || (fromTabsPanel && toTabs)) {
     const reopenNeeded = isContainerChanged()
 
+    const pinsTree = dst.pinned && Sidebar.pinnedBranchesInBar() && !Settings.state.pinnedAutoGroup
     if (DnD.dropMode === 'copy') await Tabs.open(dndItems, dst)
     else if (reopenNeeded) await Tabs.reopen(dndItems, dst)
-    else await Tabs.move(dndItems, src, dst)
+    else await Tabs.move(pinsTree ? withoutPinnedBranch(dndItems) : dndItems, src, dst)
   }
 
   // Tabs to bookmarks

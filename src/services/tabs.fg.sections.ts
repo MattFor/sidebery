@@ -43,11 +43,12 @@ export async function pinAsSection(tabIds: ID[]): Promise<void> {
 
   const headerTab = Tabs.byId[header.id]
   if (!headerTab) return
+  // The panel's first normal tab: right after the header is a pinned tab unless the header is the last one
   const dst: T.DstPlaceInfo = {
     windowId: Windows.id,
     panelId: dstPanel.id,
     parentId: headerTab.id,
-    index: headerTab.index + 1,
+    index: dstPanel.startTabIndex,
   }
   await Tabs.move(tabs.slice(1), {}, dst).catch(err => {
     Logs.err('Tabs.pinAsSection: Cannot nest tabs under the header:', err)

@@ -1,12 +1,16 @@
-# The fold door
+# The door
 
-This fork is Sidebery with one addition: another extension can ask which branches of a window are
-folded, and fold or expand one. Stock Sidebery has no way in for other extensions yet
-([#616](https://github.com/mbnuqw/sidebery/issues/616)). When it has one, this fork is retired.
+This fork is Sidebery with a door for other extensions. Another extension can read a window's tree
+(parents, folded branches, custom colors and titles), lay its tabs out in place, fold, color and
+rename tabs, and hear when any of that changes. Stock Sidebery has no way in for other extensions
+yet ([#616](https://github.com/mbnuqw/sidebery/issues/616)). When it has one, this fork is retired.
 
-The addition is `src/services/folds.external.fg.ts` and its one call in `src/sidebar/sidebar.ts`.
+The addition is `src/services/folds.external.fg.ts`, its call in `src/sidebar/sidebar.ts` and one
+line in `_saveTabData` (`src/services/tabs.fg.ts`) that sends the change notice.
 The fork also installs its updates at once (`src/bg/background.ts`) where Sidebery waits for a
-browser restart.
+browser restart. It also rebuilds its tab list when tabs were moved or pinned while it checked new
+tabs for a session restore (`src/services/tabs.fg.handlers.ts`). Sidebery drops those events, and
+its list then shows another order than the browser.
 
 Pinned tabs can also act as foldable tree parents when tabs tree is enabled and pinned auto-grouping
 is off. Tabs opened from a pinned tab attach under it and persist their fold state. Fold or expand a
@@ -23,14 +27,35 @@ pinned there. The list's rows fade in and slide as the tab list's rows do.
 From another extension, with Sidebery's own id (`{3c078156-979c-498b-8990-85f7987dd929}`):
 
 ```js
-// ids of the tabs that head a folded branch in that window
-await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-folds', windowId })
+// every tab of the window in order: [{ id, parentId, folded, color, title }]
+// (parentId -1 for none; color and title null when not set)
+await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-tree', windowId })
+
+// put these tabs in this order under these parents, in place (nothing reloads);
+// tabs not listed keep their parent and stay after the listed tab they follow now;
+// resolves false, changing nothing, when the sidebar has not caught up with the browser within 1 s
+await browser.runtime.sendMessage(SIDEBERY, {
+  type: 'sidebery-arrange',
+  windowId,
+  tabs: [{ id: 5, parentId: -1 }, { id: 7, parentId: 5 }],
+})
 
 // fold or expand; resolves true when the branch is now in that state
 await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-fold', tabId, folded: true })
+
+// custom color and title; null clears, a missing key leaves it as it is
+await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-set', tabId, color: 'red', title: 'Docs' })
+
+// ids of the tabs that head a folded branch (older form of sidebery-tree)
+await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-folds', windowId })
 ```
 
-Only a window whose Sidebery sidebar is open answers. A tab without children cannot be folded.
+An extension that asked for `sidebery-tree` then gets `{ type: 'sidebery-changed', windowId }` in its
+`runtime.onMessageExternal` whenever a tab's parent, fold, panel, color or title changes there. The
+notices stop when one cannot be delivered; ask for the tree again to get them back.
+
+Only a window whose Sidebery sidebar is open answers. A tab without children cannot be folded. A
+pinned tab can head a branch but is never in one.
 
 ### Installing
 

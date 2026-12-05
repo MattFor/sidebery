@@ -1047,7 +1047,7 @@ function onKeyTabsIndent(): void {
     let parentTab
     for (let t, i = tab.index; i--;) {
       t = Tabs.list[i]
-      if (!t || t.panelId !== tab.panelId) continue
+      if (!t || t.panelId !== tab.panelId || !isSameBarScope(t, tab)) continue
       if (t.lvl < tab.lvl) break
       if (t.lvl === tab.lvl) {
         parentTab = t
@@ -1085,10 +1085,21 @@ function onKeyTabsIndent(): void {
   toExpand.forEach(id => Tabs.expTabsBranch(id))
 
   Tabs.updateTabsTree()
+  // A tab's parent decides whether the pinned bar or the panel draws it
+  Sidebar.recalcVisibleTabs(Tabs.byId[selected[0]]?.panelId)
   Tabs.cacheTabsData()
   selected.forEach(id => Tabs.saveTabData(id))
 
   toColorize.forEach(id => Tabs.colorizeBranch(id))
+}
+
+/**
+ * Where the pinned bar draws branches, a section and the panel are apart: indent and outdent
+ * keep a tab in the one it is in, as the tabs above it there show it.
+ */
+function isSameBarScope(t: T.Tab, tab: T.Tab): boolean {
+  if (!Sidebar.pinnedBranchesInBar()) return true
+  return !t.pinned && Sidebar.getPinnedRoot(t) === Sidebar.getPinnedRoot(tab)
 }
 
 function onKeyTabsOutdent(): void {
@@ -1116,7 +1127,7 @@ function onKeyTabsOutdent(): void {
     let parentTab
     for (let t, i = tab.index; i--;) {
       t = Tabs.list[i]
-      if (!t) continue
+      if (!t || !isSameBarScope(t, tab)) continue
       if (t.lvl < tab.lvl) {
         parentTab = t
         break
@@ -1139,6 +1150,7 @@ function onKeyTabsOutdent(): void {
   }
 
   Tabs.updateTabsTree()
+  Sidebar.recalcVisibleTabs(Tabs.byId[selected[0]]?.panelId)
   Tabs.cacheTabsData()
   selected.forEach(id => Tabs.saveTabData(id))
 

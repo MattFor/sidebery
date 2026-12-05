@@ -13,7 +13,6 @@
     v-for="row in rows"
     :key="row.id"
     :class="row.branch ? 'branch-tab' : 'tab-wrapper'"
-    :data-has-branch="!row.branch && (branches[row.id]?.length ?? 0) > 0 ? 'true' : null"
     :data-dnd-type="row.branch ? 'tab' : null"
     :data-dnd-id="row.branch ? row.id : null"
     :data-targeted="DnD.reactive.dstPin && dropId === row.id"
@@ -80,12 +79,37 @@ const onWheel = Mouse.getWheelDebouncer(E.WheelDirection.Vertical, (e: WheelEven
 // panel under it follows, and the separator shifts back by the same amount
 const rootEl = useTemplateRef('rootEl')
 const animated = () => Tabs.ready && !!rootEl.value && Sidebar.pinnedBranchesInBar()
+/**
+ * Firefox can start the bar's height and separator transitions (main thread) a frame after the
+ * rows' slides (compositor): the rows under the bar then dip and come back. Once a row slide has
+ * started (both lists have updated by then), give them its start time.
+ */
+function alignWithSlides(bar: HTMLElement) {
+  const own = bar
+    .getAnimations({ subtree: true })
+    .filter(a => (a.effect as KeyframeEffect)?.target === bar)
+  queueMicrotask(() => {
+    const slide = document.getAnimations().find(a => {
+      const prop = (a as CSSTransition).transitionProperty
+      const el = (a.effect as KeyframeEffect)?.target
+      return (
+        a.pending && (prop === 'transform' || prop === 'opacity') && !!el?.classList.contains('Tab')
+      )
+    })
+    slide?.ready.then(() => {
+      for (const a of own) if (a.playState === 'running') a.startTime = slide.startTime
+    })
+  })
+}
+
 let prevHeight = 0
+let prevScrolls = false
 let heightTimeout: number | undefined
 
 onBeforeUpdate(() => {
   if (!animated()) return
   prevHeight = rootEl.value?.offsetHeight ?? 0
+  prevScrolls = !!rootEl.value && rootEl.value.scrollHeight > rootEl.value.clientHeight
   for (const el of rootEl.value?.children ?? []) {
     ;(el as HTMLElement).__sdbr_prevOffsetTop = (el as HTMLElement).offsetTop
   }
@@ -116,6 +140,8 @@ onUpdated(() => {
   if (!added.length && !moved.length && !dh) return
   if (dh) {
     bar.style.height = `${prevHeight}px`
+    // A growing bar holds more than its height meanwhile: a scrollbar would narrow every row
+    if (!prevScrolls) bar.style.overflowY = 'hidden'
     bar.style.setProperty('--pinned-shift', `${dh}px`)
     bar.style.setProperty('--pinned-shift-dur', '0s')
   }
@@ -127,7 +153,11 @@ onUpdated(() => {
     bar.style.removeProperty('--pinned-shift')
     bar.style.removeProperty('--pinned-shift-dur')
     clearTimeout(heightTimeout)
-    heightTimeout = setTimeout(() => (bar.style.height = ''), Sidebar.transitionDurNorm)
+    heightTimeout = setTimeout(() => {
+      bar.style.height = ''
+      bar.style.overflowY = ''
+    }, Sidebar.transitionDurNorm)
+    alignWithSlides(bar)
   }
   for (const el of moved) {
     el.style.transform = ''

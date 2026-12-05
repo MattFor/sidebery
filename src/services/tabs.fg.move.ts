@@ -200,8 +200,8 @@ export async function move(
   for (const tab of tabs) {
     const parentStayStill = !ids.includes(tab.parentId)
 
-    // Update parentId of orphans
-    if (tab.isParent && parentStayStill) {
+    // Update parentId of orphans; a pinned tab keeps its children (Tabs.pinTabs does too)
+    if (tab.isParent && parentStayStill && !toPin) {
       const branch = Tabs.getBranch(tab, false)
       for (const child of branch) {
         if (ids.includes(child.id) || !ids.includes(child.parentId)) continue
@@ -218,8 +218,9 @@ export async function move(
       if (p) srcParents.add(p)
     }
 
-    // Cut tab from old index in sidebery list
-    const index = Tabs.list.indexOf(tab, prevIndex)
+    // Cut tab from old index in sidebery list (a pinned tab's branch can follow it out of index order)
+    let index = Tabs.list.indexOf(tab, prevIndex)
+    if (index === -1) index = Tabs.list.indexOf(tab)
     if (index === -1) continue
     Tabs.list.splice(index, 1)
 

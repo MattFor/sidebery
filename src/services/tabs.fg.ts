@@ -36,6 +36,7 @@ export * from 'src/services/tabs.fg.media'
 export * from 'src/services/tabs.fg.sorting'
 export * from 'src/services/tabs.fg.badge'
 export * from 'src/services/tabs.fg.sections'
+import * as Door from 'src/services/folds.external.fg'
 
 export interface TabsReactiveState {
   pinnedIds: ID[]
@@ -831,6 +832,7 @@ function _saveTabData(tabId: ID, forced?: boolean): void {
   else data.customColor = undefined
 
   // Logs.info('Tabs.saveTabData: Saving...', tabId, { ...data })
+  Door.changed()
   browser.sessions.setTabValue(tabId, 'data', data).catch(err => {
     Logs.err('Tabs.saveTabData: Cannot set value in session:', err)
   })

@@ -52,12 +52,14 @@ onBeforeUpdate(() => {
   let removedHeight = 0
   const retainScroll = scrollBoxScroll > 0
   const len = children.length - 2
+  // a row that leaves for the pinned bar is neither removing nor invisible, but it goes too
+  const shown = retainScroll ? new Set(props.panel.reactive.visibleTabIds) : undefined
   for (let i = 0; i < len; i++) {
     const el = children[i]
     el.__sdbr_index = i
     if (retainScroll && el.__sdbr_tabId) {
       const tab = Tabs.byId[el.__sdbr_tabId]
-      if (!tab || tab.removing || tab.invisible) {
+      if (!tab || tab.removing || tab.invisible || !shown?.has(tab.id)) {
         removedHeight += el.offsetHeight
       }
     }

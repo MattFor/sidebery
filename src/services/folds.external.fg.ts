@@ -1,17 +1,153 @@
-// Fork addition (MattFor/sidebery): another extension can ask which branches of this
-// window are folded and fold or expand one. Stock Sidebery has no door for other extensions yet
-// (issue #616); this file and its one call in sidebar.ts go away when it has.
+// Fork addition (MattFor/sidebery): a door for other extensions. They can read a window's tree
+// (parents, folds, custom colors and titles), lay its tabs out, fold, color and rename tabs, and
+// hear when any of it changes. Stock Sidebery has no door for other extensions yet (issue #616);
+// this file, its call in sidebar.ts and its call in tabs.fg.ts go away when it has.
+import type * as T from 'src/types'
 import * as Tabs from 'src/services/tabs.fg'
 import * as Windows from 'src/services/windows.fg'
+import * as Sidebar from 'src/services/sidebar.fg'
+import * as Settings from 'src/services/settings'
+import * as Utils from 'src/utils'
+import { NOID } from 'src/defaults'
 
-interface FoldMessage {
+interface DoorMessage {
   type?: unknown
   windowId?: unknown
   tabId?: unknown
   folded?: unknown
+  tabs?: unknown
+  color?: unknown
+  title?: unknown
 }
 
-type ExternalListener = (msg: FoldMessage | null) => Promise<unknown> | undefined
+type ExternalListener = (
+  msg: DoorMessage | null,
+  sender: { id?: string }
+) => Promise<unknown> | undefined
+
+// Extensions that read the tree hear about changes until a notice to them fails
+const listeners = new Set<string>()
+let noticeTimer: number | undefined
+
+/** Called whenever a tab's parent, fold, panel, color or title is saved */
+export function changed(): void {
+  if (!listeners.size || noticeTimer !== undefined) return
+  noticeTimer = setTimeout(() => {
+    noticeTimer = undefined
+    const send = browser.runtime.sendMessage as unknown as (
+      id: string,
+      msg: unknown
+    ) => Promise<unknown>
+    for (const id of listeners) {
+      send(id, { type: 'sidebery-changed', windowId: Windows.id }).catch(() => listeners.delete(id))
+    }
+  }, 50)
+}
+
+const isId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
+
+function tree() {
+  return Tabs.list.map(t => ({
+    id: t.id,
+    parentId: t.parentId,
+    folded: t.folded,
+    color: t.customColor ?? null,
+    title: t.customTitle ?? null,
+  }))
+}
+
+// Put the listed tabs in this order under these parents. A tab not listed keeps its parent and
+// rides along after the listed tab it follows now.
+// The sidebar has handled every tab the browser opened, moved or pinned
+async function settled(): Promise<boolean> {
+  const native = await browser.tabs.query({ windowId: Windows.id })
+  return (
+    native.length === Tabs.list.length &&
+    native.every(t => Tabs.list[t.index]?.id === t.id && Tabs.list[t.index]?.pinned === t.pinned)
+  )
+}
+
+async function arrange(raw: unknown): Promise<boolean> {
+  if (!Array.isArray(raw)) return false
+  // reordering the list before the sidebar handled what the browser did makes Sidebery read
+  // its next move event as corrupt
+  for (let i = 0; !(await settled()); i++) {
+    if (i === 20) return false
+    await Utils.sleep(50)
+  }
+  if (raw.length > Tabs.list.length) return false
+  const wanted = new Map<ID, ID>()
+  for (const it of raw as { id?: unknown; parentId?: unknown }[]) {
+    if (!isId(it?.id) || !isId(it.parentId) || !Tabs.byId[it.id] || wanted.has(it.id)) return false
+    wanted.set(it.id, it.parentId)
+  }
+
+  const riders = new Map<ID, T.Tab[]>()
+  let lead: ID = NOID
+  for (const tab of Tabs.list) {
+    if (wanted.has(tab.id)) lead = tab.id
+    else riders.set(lead, [...(riders.get(lead) ?? []), tab])
+  }
+  const laid = [...(riders.get(NOID) ?? [])]
+  for (const id of wanted.keys()) laid.push(Tabs.byId[id] as T.Tab, ...(riders.get(id) ?? []))
+  // the browser keeps pinned tabs first whatever is asked
+  const next = [...laid.filter(t => t.pinned), ...laid.filter(t => !t.pinned)]
+
+  const reordered = next.some((t, i) => Tabs.list[i] !== t)
+  const reparented: T.Tab[] = []
+  for (const [id, parentId] of wanted) {
+    const tab = Tabs.byId[id] as T.Tab
+    const parent = parentId !== id ? Tabs.byId[parentId] : undefined
+    const to = parent && !tab.pinned ? parent.id : NOID
+    if (tab.parentId !== to) {
+      tab.parentId = to
+      reparented.push(tab)
+    }
+  }
+  if (!reordered && !reparented.length) return true
+
+  if (reordered) Tabs.list.splice(0, Tabs.list.length, ...next)
+  Tabs.updateTabsIndexes()
+  Tabs.updateTabsTree()
+  Sidebar.recalcTabsPanels()
+  Sidebar.recalcVisibleTabs()
+
+  // a tab in front that ended up in a folded branch is shown, never switched away from
+  const active = Tabs.byId[Tabs.activeId]
+  for (let p = active && Tabs.byId[active.parentId]; p; p = Tabs.byId[p.parentId]) {
+    if (p.folded) Tabs.expTabsBranch(p.id, true, true)
+  }
+
+  for (const tab of reparented) {
+    const opener = tab.parentId === NOID ? tab.id : tab.parentId
+    browser.tabs.update(tab.id, { openerTabId: opener }).catch(() => {})
+  }
+  for (const id of wanted.keys()) Tabs.saveTabData(id)
+  Tabs.cacheTabsData()
+  if (reordered) await Tabs.sortNativeTabs()
+  if (Settings.state.hideFoldedTabs) Tabs.updateNativeTabsVisibility()
+  return true
+}
+
+function set(tab: T.Tab, color: unknown, title: unknown): boolean {
+  const badColor =
+    color !== undefined &&
+    color !== null &&
+    !(typeof color === 'string' && /^[\w#-]{1,32}$/.test(color))
+  const badTitle =
+    title !== undefined && title !== null && !(typeof title === 'string' && title.length <= 300)
+  if (badColor || badTitle) return false
+  if (color !== undefined && (color ?? undefined) !== tab.customColor) {
+    Tabs.setCustomColor([tab.id], (color as string | null) ?? 'toolbar')
+  }
+  if (title !== undefined && ((title as string | null) || undefined) !== tab.customTitle) {
+    tab.customTitle = (title as string | null) || undefined
+    Tabs.renderTitle(tab)
+    Tabs.saveTabData(tab.id)
+    Tabs.cacheTabsData()
+  }
+  return true
+}
 
 export function setupExternalFolds(): void {
   const runtime = browser.runtime as unknown as {
@@ -19,23 +155,29 @@ export function setupExternalFolds(): void {
   }
 
   // Not answering leaves the question to the sidebar of the window that owns the tab.
-  runtime.onMessageExternal.addListener(msg => {
+  runtime.onMessageExternal.addListener((msg, sender) => {
     if (!msg || !Tabs.ready) return
 
-    if (msg.type === 'sidebery-folds' && msg.windowId === Windows.id) {
-      return Promise.resolve(Tabs.list.filter(t => t.folded).map(t => t.id))
+    if (msg.windowId === Windows.id) {
+      if (msg.type === 'sidebery-tree') {
+        if (sender.id) listeners.add(sender.id)
+        return Promise.resolve(tree())
+      }
+      if (msg.type === 'sidebery-folds') {
+        return Promise.resolve(Tabs.list.filter(t => t.folded).map(t => t.id))
+      }
+      if (msg.type === 'sidebery-arrange') return arrange(msg.tabs)
     }
 
-    if (
-      msg.type === 'sidebery-fold' &&
-      typeof msg.tabId === 'number' &&
-      typeof msg.folded === 'boolean'
-    ) {
-      const tab = Tabs.byId[msg.tabId]
-      if (!tab) return
+    const tab = isId(msg.tabId) ? Tabs.byId[msg.tabId] : undefined
+    if (!tab) return
+
+    if (msg.type === 'sidebery-fold' && typeof msg.folded === 'boolean') {
       if (msg.folded && tab.isParent && !tab.folded) Tabs.foldTabsBranch(tab.id)
       if (!msg.folded && tab.folded) Tabs.expTabsBranch(tab.id, true, true)
       return Promise.resolve(tab.folded === msg.folded)
     }
+
+    if (msg.type === 'sidebery-set') return Promise.resolve(set(tab, msg.color, msg.title))
   })
 }

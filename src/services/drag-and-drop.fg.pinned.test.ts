@@ -92,13 +92,14 @@ describe('Dropping tabs onto pinned tabs', () => {
     return DnD.onDrop(e)
   }
 
-  // As tab.vue starts a drag
-  function dragTab(id: ID, x = 0) {
-    const pinnedTabs = !!Tabs.byId[id]?.pinned
+  // As tab.vue starts a drag: the tab, or the tabs it drags with it
+  function dragTab(id: ID | ID[], x = 0) {
+    const ids = [id].flat()
+    const pinnedTabs = !!Tabs.byId[ids[0]]?.pinned
     DnD.start(
       {
         type: DragType.Tabs,
-        items: [{ id }],
+        items: ids.map(id => ({ id })),
         windowId: Windows.id,
         panelId: 'p1',
         pinnedTabs,
@@ -446,6 +447,55 @@ describe('Dropping tabs onto pinned tabs', () => {
         expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4, 5] })
       }
     )
+
+    test('a folded branch dropped on a pinned edge pins its root only and stays folded', async () => {
+      const { panel } = setup(position, [...BRANCH, { id: 8, parentId: 7 }, { id: 9, parentId: 8 }])
+      Tabs.foldTabsBranch(7)
+      // tab.vue drags a parent with its branch
+      dragTab([7, 8, 9])
+      const e = overTab(3, 0.9, true)
+      DnD.onDragEnter(e)
+      DnD.onDragMove(e)
+
+      await dropInBar(e)
+      const [root, child, grand] = [7, 8, 9].map(id => Tabs.byId[id] as Tab)
+      expect(root.pinned).toBe(true)
+      expect(child.pinned).toBe(false)
+      expect(browser.tabs.update).not.toHaveBeenCalledWith(
+        8,
+        expect.objectContaining({ pinned: true })
+      )
+      expect(child.parentId).toBe(7)
+      expect(grand.parentId).toBe(8)
+      expect([child.lvl, grand.lvl]).toStrictEqual([0, 1])
+      expect(root.folded).toBe(true)
+      expect(root.reactive.branchLen).toBe(2)
+      expect(child.invisible && grand.invisible).toBe(true)
+      expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 3, 7, 4, 5, 6, 8, 9])
+      expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4, 5, 6] })
+
+      Tabs.expTabsBranch(7)
+      expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4, 5, 6], 7: [8, 9] })
+    })
+
+    test('a selection with a pinned tab takes its branch along when it unpins', async () => {
+      const { panel } = setup(position, BRANCH)
+      dragTab([1, 7])
+      const e = overTab(2, 0.5, true)
+      DnD.onDragEnter(e)
+      DnD.onDragMove(e)
+      expect(DnD.reactive.dstInPinned).toBe(true)
+
+      await dropInBar(e)
+      const [pin, kid, grand, kid2, plain] = [1, 4, 5, 6, 7].map(id => Tabs.byId[id] as Tab)
+      expect(pin.pinned).toBe(false)
+      expect(pin.parentId).toBe(2)
+      expect([kid.parentId, grand.parentId, kid2.parentId]).toStrictEqual([1, 4, 1])
+      expect([kid.lvl, grand.lvl, kid2.lvl]).toStrictEqual([1, 2, 1])
+      expect(plain.parentId).toBe(2)
+      expect(Tabs.list.map(t => t.id)).toStrictEqual([2, 3, 1, 4, 5, 6, 7])
+      expect(panel.reactive.pinnedBranches).toStrictEqual({ 2: [1, 4, 5, 6, 7] })
+    })
 
     test('a drop on the bar below its rows still pins the tab last', async () => {
       setup(position, BRANCH)

@@ -132,6 +132,8 @@ let checkingIfSessionRestoringTimeout: number | undefined
 let prevSRCheckTimestamp = 0
 let maybeRestoredTabs = null as Tab[] | null
 let maybeRestoredTabsDataQuerying = null as Promise<TabSessionData | undefined>[] | null
+// fork: a move or pin that came while the check ran and was dropped
+let missedInRestoreCheck = false
 function checkIfSessionIsRestoring(newTab: Tab) {
   const srCheckTimestamp = performance.now()
   let srCheckTimeDif = 0
@@ -222,8 +224,15 @@ async function tryToRestoreTabsStateFromSessionData(
     tabs?.forEach(t => t.resolveSessionRestoreDetection?.(false))
 
     Popups.closeProcessingTabsPopup()
+
+    // fork: the tabs were added as they were opened, so what the check dropped is missing.
+    // ponytail: reinitTabs loads the tree from tabsDataCache, which can lag a burst of new tabs;
+    // reload with LoadSrc.SessionOnly instead if nesting made in that second gets lost
+    if (missedInRestoreCheck) Tabs.reinitTabs()
+    missedInRestoreCheck = false
     return
   }
+  missedInRestoreCheck = false
 
   // It's a session restore, resolve the session restore detection promises
   tabs.forEach(t => t.resolveSessionRestoreDetection?.(true))
@@ -791,7 +800,10 @@ function onTabUpdated(tabId: ID, change: browser.tabs.ChangeInfo, nativeTab: Nat
     return
   }
   if (Tabs.detachingTabIds.has(tabId)) return
-  if (maybeRestoredTabsDataQuerying) return
+  if (maybeRestoredTabsDataQuerying) {
+    if (change.pinned !== undefined) missedInRestoreCheck = true
+    return
+  }
 
   const tab = Tabs.byId[tabId]
   if (!tab) {
@@ -1128,6 +1140,8 @@ function onTabUpdated(tabId: ID, change: browser.tabs.ChangeInfo, nativeTab: Nat
 
     Sidebar.recalcTabsPanels()
     Tabs.updateTabsTree()
+    // A pinned tab has no parent: updateTabsTree dropped the one in its saved data
+    Tabs.saveTabData(tab.id)
     if (panel) Sidebar.recalcVisibleTabs(panelId)
     if (prevPanel && panelId !== prevPanelId) Sidebar.recalcVisibleTabs(prevPanelId)
     if (restoredChildren && tab.folded && Settings.state.hideFoldedTabs) {
@@ -1559,7 +1573,10 @@ function onTabMoved(id: ID, info: browser.tabs.MoveInfo): void {
     return
   }
   if (Tabs.ignoreTabsEvents) return
-  if (maybeRestoredTabsDataQuerying) return
+  if (maybeRestoredTabsDataQuerying) {
+    if (Tabs.byId[id]?.moving === undefined) missedInRestoreCheck = true
+    return
+  }
   if (Tabs.tabsReinitializing) return Tabs.reinitTabs()
   if (Tabs.detachingTabIds.has(id)) return
   // Reset the new tab for deferred moving to sort all tabs

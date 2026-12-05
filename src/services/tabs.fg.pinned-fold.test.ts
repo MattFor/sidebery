@@ -514,6 +514,64 @@ describe('Pinned tabs tree folding', () => {
     Windows.resetWindowsListeners()
   })
 
+  test('keyboard indent and outdent keep a tab in its section or in the panel', () => {
+    let onCmd: ((name: string) => void) | undefined
+    ;(browser.commands as any).onCommand = {
+      addListener: (fn: (name: string) => void) => (onCmd = fn),
+      removeListener: vi.fn(),
+    }
+    Keybindings.setupListeners()
+    for (const name of ['tabs_indent', 'tabs_outdent']) {
+      Keybindings.reactive.byName[name] = { name, shortcut: '', error: '', focus: false }
+    }
+    Settings.state.pinnedTabsList = true
+    const panel = setupPanel('p1')
+    addMTab({ id: 1, pinned: true })
+    addMTab({ id: 2, pinned: true })
+    const free = addMTab({ id: 3 })
+    const sk1 = addMTab({ id: 4, parentId: 1 })
+    const sk2 = addMTab({ id: 5, parentId: 1 })
+    const next = addMTab({ id: 6 })
+    const last = addMTab({ id: 7 })
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+    expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4, 5] })
+    const press = (name: string, id: ID) => {
+      Selection.resetSelection()
+      Selection.selectTab(id)
+      onCmd?.(name)
+    }
+
+    // The first row of a section has nothing above it in the section
+    press('tabs_indent', sk1.id)
+    expect(sk1.parentId).toBe(1)
+
+    press('tabs_indent', sk2.id)
+    expect([sk2.parentId, sk2.lvl]).toStrictEqual([4, 1])
+    expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4, 5] })
+    press('tabs_outdent', sk2.id)
+    expect([sk2.parentId, sk2.lvl]).toStrictEqual([1, 0])
+
+    // A panel tab never nests under a section row; the section rows between it and the
+    // panel tab above it keep it where it is
+    press('tabs_indent', next.id)
+    expect(next.parentId).toBe(-1)
+    expect(free.isParent).toBe(false)
+    press('tabs_indent', last.id)
+    expect([last.parentId, last.lvl]).toStrictEqual([6, 1])
+    expect(panel.reactive.visibleTabIds).toStrictEqual([3, 6, 7])
+    expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4, 5] })
+
+    // Out of the section: the panel draws it at once
+    press('tabs_outdent', sk1.id)
+    expect(sk1.parentId).toBe(-1)
+    expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [5] })
+    expect(panel.reactive.visibleTabIds).toStrictEqual([3, 4, 6, 7])
+
+    Keybindings.resetListeners()
+  })
+
   test('tab lifecycle handlers attach new children, clear on remove, and auto-expand safely', async () => {
     const handlers: Record<string, (...args: any[]) => any> = {}
     const makeEv = (name: string) => ({
@@ -829,5 +887,81 @@ describe('Pinned tabs tree folding', () => {
     expect(Tabs.getBranch(p, false).map(t => t.id)).toStrictEqual([5])
 
     Tabs.resetTabsListeners()
+  })
+
+  test('pinning a child of a pinned tab drops the parent from its saved data', () => {
+    const handlers: Record<string, (...args: any[]) => any> = {}
+    const makeEv = (name: string) => ({
+      addListener: (fn: (...args: any[]) => any) => (handlers[name] = fn),
+      removeListener: vi.fn(),
+    })
+    for (const name of [
+      'onCreated',
+      'onUpdated',
+      'onRemoved',
+      'onMoved',
+      'onDetached',
+      'onAttached',
+      'onActivated',
+    ]) {
+      ;(browser.tabs as any)[name] = makeEv(name)
+    }
+    Windows.setCurrentId(10)
+    setupPanel('p1')
+    const pin = addMTab({ id: 1, pinned: true, windowId: 10 })
+    const child = addMTab({ id: 2, parentId: 1, windowId: 10 })
+    addMTab({ id: 3, windowId: 10 })
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+    Tabs.setReady(true)
+    Tabs.setupTabsListeners()
+    Tabs.saveTabData(child.id)
+    expect(setTabValueMock).toHaveBeenLastCalledWith(
+      2,
+      'data',
+      expect.objectContaining({ parentId: 1 })
+    )
+
+    // Already right after the pinned tabs: Firefox does not move it
+    handlers.onUpdated(child.id, { pinned: true }, { ...child, pinned: true, index: 1 })
+
+    expect(child.parentId).toBe(-1)
+    expect(pin.isParent).toBe(false)
+    expect(setTabValueMock).toHaveBeenLastCalledWith(
+      2,
+      'data',
+      expect.objectContaining({ parentId: -1 })
+    )
+
+    Tabs.resetTabsListeners()
+  })
+
+  test('pin as section nests the tabs under a header that is not the last pinned tab', async () => {
+    const tabsMoveMock = vi.fn(() => Promise.resolve([]))
+    ;(browser.tabs as any).move = tabsMoveMock
+    Settings.state.pinnedTabsList = true
+    const panel = setupPanel('p1')
+    addMTab({ id: 1, pinned: true })
+    addMTab({ id: 2, pinned: true })
+    addMTab({ id: 3 })
+    addMTab({ id: 4 })
+    addMTab({ id: 5 })
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+
+    await Tabs.pinAsSection([1, 4, 5])
+
+    expect(Tabs.list.map(t => [t.id, t.parentId])).toStrictEqual([
+      [1, -1],
+      [2, -1],
+      [4, 1],
+      [5, 1],
+      [3, -1],
+    ])
+    expect(tabsMoveMock).toHaveBeenCalledWith([4, 5], { windowId: Windows.id, index: 2 })
+    expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [4, 5] })
+    expect(panel.reactive.visibleTabIds).toStrictEqual([3])
   })
 })
