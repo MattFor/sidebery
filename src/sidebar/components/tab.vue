@@ -469,10 +469,12 @@ function onMouseUp(e: MouseEvent): void {
     }
     activating = false
   } else if (e.button === 1) {
+    // fork: a drag over section rows may end on a pinned row of the bar
+    const dragged = Mouse.multiSelectionMode
     const preselectedTabs = Mouse.stopMultiSelection()
 
     if (
-      tab.pinned ||
+      (tab.pinned && !dragged) ||
       (e.ctrlKey && Settings.state.tabMiddleClickCtrl !== 'none') ||
       (e.shiftKey && Settings.state.tabMiddleClickShift !== 'none')
     ) {

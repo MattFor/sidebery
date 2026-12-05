@@ -1,5 +1,7 @@
 import { ItemBoundsType, SubPanelType, WheelDirection } from 'src/enums'
 import { NOID, PRE_SCROLL } from 'src/defaults'
+import * as Utils from 'src/utils'
+import type { TabsPanel } from 'src/types'
 import * as Settings from 'src/services/settings'
 import * as Selection from 'src/services/selection.fg'
 import * as Menu from 'src/services/menu.fg'
@@ -193,6 +195,41 @@ export function onMouseMove(e: MouseEvent): void {
           if (slot.type === ItemBoundsType.Bookmarks) Selection.deselectBookmark(slot.id)
         }
       }
+    }
+
+    if (Utils.isTabsPanel(activePanel)) {
+      selectSectionRows(activePanel, startY + activePanel.topOffset - scroll, e.clientY)
+    }
+  }
+}
+
+/**
+ * fork: the rows of the pinned bar's sections are not in the panel's bounds, so a drag compares
+ * them on screen. A drag that starts in the bar starts at that row, wherever the panel scrolled.
+ */
+function selectSectionRows(panel: TabsPanel, startClientY: number, clientY: number): void {
+  if (!Sidebar.pinnedBranchesInBar()) return
+  const start = Tabs.byId[multiSelectionStartId ?? NOID]
+  let fromY = startClientY
+  if (start?.el && (start.pinned || Sidebar.getPinnedRoot(start))) {
+    const r = start.el.getBoundingClientRect()
+    fromY = (r.top + r.bottom) / 2
+  }
+  const top = Math.min(fromY, clientY)
+  const bottom = Math.max(fromY, clientY)
+
+  for (const ids of Object.values(panel.reactive.pinnedBranches)) {
+    for (const id of ids) {
+      const tab = Tabs.byId[id]
+      if (!tab?.el) continue
+      const r = tab.el.getBoundingClientRect()
+      const inside = r.bottom >= top && r.top + 1 <= bottom
+      if (inside === Selection.includes(id)) continue
+      const branch = tab.isParent && tab.folded
+      if (inside && branch) Selection.selectTabsBranch(tab)
+      else if (inside) Selection.selectTab(id)
+      else if (branch) Selection.deselectTabsBranch(tab)
+      else Selection.deselectTab(id)
     }
   }
 }

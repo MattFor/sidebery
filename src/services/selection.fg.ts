@@ -215,6 +215,20 @@ export function selectTabsRange(aTab: Tab, bTab?: Tab): void {
   }
   if (!bTab) return
 
+  const shown = rangeAsShown(aTab, bTab)
+  if (shown) {
+    for (const id of normal) {
+      const tab = Tabs.byId[id]
+      if (tab) tab.reactive.sel = tab.sel = false
+    }
+    normal = []
+    for (const tab of shown) {
+      tab.reactive.sel = tab.sel = true
+      normal.push(tab.id)
+    }
+    return finishTabsRange(aTab, bTab)
+  }
+
   if (aTab.pinned !== bTab.pinned || aTab.panelId !== bTab.panelId) return resetSelection()
 
   if (normal.length) {
@@ -257,6 +271,10 @@ export function selectTabsRange(aTab: Tab, bTab?: Tab): void {
     }
   }
 
+  finishTabsRange(aTab, bTab)
+}
+
+function finishTabsRange(aTab: Tab, bTab: Tab): void {
   normType = SelectionType.Tabs
   if (normFirst === null) normFirst = aTab.id
   normLast = bTab.id
@@ -270,6 +288,45 @@ export function selectTabsRange(aTab: Tab, bTab?: Tab): void {
 
   if (Settings.state.nativeHighlight) updateHighlightedTabs(120)
   if (TabPreviews.state.status === TabPreviews.Status.Open) TabPreviews.closePreview()
+}
+
+/**
+ * fork: where the pinned bar draws branches, a range that starts or ends in a section follows
+ * the rows the sidebar shows (each pinned tab and its branch, then the panel), not the browser's
+ * order. It keeps only the unpinned rows, as a selection never mixes pinned and unpinned tabs and
+ * the first tab may be the active pinned one (shiftSelAct); a folded branch goes along.
+ */
+function rangeAsShown(aTab: Tab, bTab: Tab): Tab[] | undefined {
+  const inSection = (t: Tab) => !t.pinned && !!Sidebar.getPinnedRoot(t)
+  if (!Sidebar.pinnedBranchesInBar() || !(inSection(aTab) || inSection(bTab))) return
+  const panel = Sidebar.panelsById[aTab.panelId]
+  if (aTab.panelId !== bTab.panelId || !Utils.isTabsPanel(panel) || panel.filteredTabs) return
+
+  // the same pinned tabs the bar draws: the panel's own, or all of them in the top bar
+  const pinned =
+    Settings.state.pinnedTabsPosition === 'panel'
+      ? panel.reactive.pinnedTabIds
+      : Tabs.reactive.pinnedIds
+  const rows: ID[] = []
+  for (const id of pinned) {
+    rows.push(id, ...(panel.reactive.pinnedBranches[id] ?? []))
+  }
+  rows.push(...panel.reactive.visibleTabIds)
+  const a = rows.indexOf(aTab.id)
+  const b = rows.indexOf(bTab.id)
+  if (a === -1 || b === -1) return
+
+  const out: Tab[] = []
+  for (const id of rows.slice(Math.min(a, b), Math.max(a, b) + 1)) {
+    const tab = Tabs.byId[id]
+    if (!tab || tab.pinned) continue
+    out.push(tab)
+    if (!tab.folded) continue
+    for (let i = tab.index + 1; i < Tabs.list.length && Tabs.list[i].lvl > tab.lvl; i++) {
+      out.push(Tabs.list[i])
+    }
+  }
+  return out
 }
 
 export function selectTabsBranch(parentTab: Tab): void {

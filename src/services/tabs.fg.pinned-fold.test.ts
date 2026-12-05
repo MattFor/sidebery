@@ -572,6 +572,49 @@ describe('Pinned tabs tree folding', () => {
     Keybindings.resetListeners()
   })
 
+  test('a shift-click range that starts or ends in a section follows the rows the bar shows', () => {
+    Settings.state.pinnedTabsList = true
+    setupPanel('p1')
+    addMTab({ id: 1, pinned: true })
+    addMTab({ id: 2, pinned: true })
+    addMTab({ id: 8, pinned: true })
+    addMTab({ id: 4, parentId: 1 })
+    addMTab({ id: 5, parentId: 1 })
+    addMTab({ id: 6, parentId: 2, folded: true })
+    addMTab({ id: 7, parentId: 6 })
+    addMTab({ id: 3 })
+    addMTab({ id: 9 })
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+    const range = (from: ID, to: ID) => {
+      Selection.resetSelection()
+      Selection.selectTab(from)
+      const target = Tabs.byId[to]
+      if (target) Selection.selectTabsRange(target)
+      return Selection.ids()
+    }
+
+    // Bar rows: 1, 4, 5, 2, 6 (folded, 7 hidden), 8; then the panel: 3, 9.
+    // Pinned rows between stay out, as ctrl-click keeps them out; a folded branch goes along.
+    expect(range(4, 6)).toStrictEqual([4, 5, 6, 7])
+    expect(range(5, 8)).toStrictEqual([5, 6, 7])
+    expect(range(6, 3)).toStrictEqual([6, 7, 3])
+    expect(range(3, 5)).toStrictEqual([5, 6, 7, 3])
+    // From a pinned tab (the active one, with shiftSelAct) into a section: never a pinned tab
+    expect(range(1, 5)).toStrictEqual([4, 5])
+    expect(range(2, 6)).toStrictEqual([6, 7])
+    expect(range(8, 4)).toStrictEqual([4, 5, 6, 7])
+    // The top bar draws every pinned tab, with the active panel's branches
+    Settings.state.pinnedTabsPosition = 'top'
+    Sidebar.recalcVisibleTabs()
+    expect(range(5, 8)).toStrictEqual([5, 6, 7])
+    expect(range(1, 5)).toStrictEqual([4, 5])
+    // Without a section tab at either end nothing changes
+    expect(range(1, 8)).toStrictEqual([1, 2, 8])
+    expect(range(1, 3)).toStrictEqual([])
+  })
+
   test('tab lifecycle handlers attach new children, clear on remove, and auto-expand safely', async () => {
     const handlers: Record<string, (...args: any[]) => any> = {}
     const makeEv = (name: string) => ({
@@ -639,6 +682,47 @@ describe('Pinned tabs tree folding', () => {
     expect(p1.isParent).toBe(false)
     expect(p1.folded).toBe(false)
     expect(p1.reactive.branchLen).toBe(0)
+
+    Tabs.resetTabsListeners()
+  })
+
+  test('closing the branches of two pinned parents at once leaves neither a parent', () => {
+    const handlers: Record<string, (...args: any[]) => any> = {}
+    const makeEv = (name: string) => ({
+      addListener: (fn: (...args: any[]) => any) => (handlers[name] = fn),
+      removeListener: vi.fn(),
+    })
+    for (const name of [
+      'onCreated',
+      'onUpdated',
+      'onRemoved',
+      'onMoved',
+      'onDetached',
+      'onAttached',
+      'onActivated',
+    ]) {
+      ;(browser.tabs as any)[name] = makeEv(name)
+    }
+    Windows.setCurrentId(10)
+    setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true, windowId: 10 })
+    const p2 = addMTab({ id: 2, pinned: true, windowId: 10 })
+    addMTab({ id: 3, parentId: 2, windowId: 10 })
+    addMTab({ id: 4, parentId: 1, windowId: 10 })
+    const keep = addMTab({ id: 5, windowId: 10 })
+    addMTab({ id: 6, parentId: 5, windowId: 10 })
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+    Tabs.setReady(true)
+    Tabs.setupTabsListeners()
+    expect([p1.isParent, p2.isParent, keep.isParent]).toStrictEqual([true, true, true])
+
+    // One batch, as a middle click on a selection closes it
+    Tabs.setRemovingTabs([3, 4, 6])
+    for (const id of [3, 4, 6]) handlers.onRemoved(id, { windowId: 10, isWindowClosing: false })
+    expect([p1.isParent, p2.isParent, keep.isParent]).toStrictEqual([false, false, false])
+    expect([p1.reactive.isParent, p2.reactive.isParent]).toStrictEqual([false, false])
 
     Tabs.resetTabsListeners()
   })

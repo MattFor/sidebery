@@ -134,6 +134,8 @@ let maybeRestoredTabs = null as Tab[] | null
 let maybeRestoredTabsDataQuerying = null as Promise<TabSessionData | undefined>[] | null
 // fork: a move or pin that came while the check ran and was dropped
 let missedInRestoreCheck = false
+// fork: the parents of the tabs a batch removes, updated once the batch's last tab is gone
+const removedParentIds = new Set<ID>()
 function checkIfSessionIsRestoring(newTab: Tab) {
   const srCheckTimestamp = performance.now()
   let srCheckTimeDif = 0
@@ -1485,16 +1487,18 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
     Sidebar.updateMediaStateOfPanelDebounced(120, tab.panelId)
   }
 
+  if (tab.parentId !== D.NOID) removedParentIds.add(tab.parentId)
+
   // On removing the last tab
   if (!Tabs.removingTabs.length) {
-    // Update parent tab state
-    if (Settings.state.tabsTree && tab.parentId !== D.NOID) {
-      const parentTab = Tabs.byId[tab.parentId]
+    // Update parent tab state: of every tab the batch removed, as it may span several branches
+    for (const parentId of Settings.state.tabsTree ? removedParentIds : []) {
+      const parentTab = Tabs.byId[parentId]
       if (parentTab) {
         // Parent tab is not parent anymore
         const stillParent = parentTab.pinned
           ? Tabs.list.some(t => t.parentId === parentTab.id)
-          : Tabs.list[parentTab.index + 1]?.parentId === tab.parentId
+          : Tabs.list[parentTab.index + 1]?.parentId === parentId
         if (!stillParent) {
           parentTab.isParent = false
           parentTab.folded = false
@@ -1503,11 +1507,12 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
           parentTab.reactive.branchLen = 0
         } else if (parentTab.folded) {
           Tabs.recalcBranchLen(parentTab.id)
-        } else if (removedExternally) {
+        } else if (removedExternally && parentId === tab.parentId) {
           parentTab.reactive.branchLen--
         }
       }
     }
+    removedParentIds.clear()
 
     // Save new tabs state
     Tabs.cacheTabsData()
