@@ -324,6 +324,14 @@ section(ref="el")
       v-model:value="Settings.state.pinnedTabsList"
       :default="DEFAULT_SETTINGS.pinnedTabsList"
       @update:value="Settings.saveDebounced(150)")
+    //- fork: with pinned tabs per panel it also picks the new tab's panel, with or without the tree
+    ToggleField(
+      label="settings.pinned_child_tabs"
+      :inactive="(!Settings.state.tabsTree || Settings.state.pinnedAutoGroup) && Settings.state.pinnedTabsPosition !== 'panel'"
+      dbg="pinnedChildTabs"
+      v-model:value="Settings.state.pinnedChildTabs"
+      :default="DEFAULT_SETTINGS.pinnedChildTabs"
+      @update:value="Settings.saveDebounced(150)")
     ToggleField(
       label="settings.pinned.no_unload"
       dbg="pinnedNoUnload"
@@ -508,6 +516,28 @@ section(ref="el")
       v-model:value="Settings.state.sortGroupsFirst"
       dbg="sortGroupsFirst"
       :default="DEFAULT_SETTINGS.sortGroupsFirst"
+      @update:value="Settings.saveDebounced(150)")
+
+  //- fork
+  .wrapper(ref="tabsSepsEl")
+    .sub-title: .text {{translate('settings.nav_settings_tabs_separators')}}
+    ToggleField.-no-separator(
+      label="settings.tabs_seps_auto_expand"
+      dbg="tabsSepsAutoExpand"
+      v-model:value="Settings.state.tabsSepsAutoExpand"
+      :default="DEFAULT_SETTINGS.tabsSepsAutoExpand"
+      @update:value="Settings.saveDebounced(150)")
+    ToggleField(
+      label="settings.tabs_seps_count"
+      dbg="tabsSepsCount"
+      v-model:value="Settings.state.tabsSepsCount"
+      :default="DEFAULT_SETTINGS.tabsSepsCount"
+      @update:value="Settings.saveDebounced(150)")
+    ToggleField(
+      label="settings.tabs_seps_name_on_create"
+      dbg="tabsSepsNameOnCreate"
+      v-model:value="Settings.state.tabsSepsNameOnCreate"
+      :default="DEFAULT_SETTINGS.tabsSepsNameOnCreate"
       @update:value="Settings.saveDebounced(150)")
 
   .wrapper(ref="tabsColorEl")
@@ -729,6 +759,7 @@ const el = ref<HTMLElement | null>(null)
 const newTabPosEl = ref<HTMLElement | null>(null)
 const pinTabsEl = ref<HTMLElement | null>(null)
 const tabsTreeEl = ref<HTMLElement | null>(null)
+const tabsSepsEl = ref<HTMLElement | null>(null) // fork
 const tabsColorEl = ref<HTMLElement | null>(null)
 const tabsPreviewEl = ref<HTMLElement | null>(null)
 const nativeTabsEl = ref<HTMLElement | null>(null)
@@ -884,6 +915,7 @@ onMounted(() => {
   SetupPage.registerEl('settings_tabs_colorization', tabsColorEl.value)
   SetupPage.registerEl('settings_tabs_preview', tabsPreviewEl.value)
   SetupPage.registerEl('settings_tabs_native', nativeTabsEl.value)
+  SetupPage.registerEl('settings_tabs_separators', tabsSepsEl.value) // fork
 
   badgeRulesEl.value?.recalcTextHeight()
   validateTabsBadgeRules(Settings.state.tabsBadgeRules)

@@ -301,4 +301,11 @@ export interface SettingsState {
   selectCyclic: boolean
   loopPanelsIgnoreHidden: boolean
   kbNewTabInPanelPos: (typeof SETTINGS_OPTIONS.newTabInPanelPos)[number]
+
+  // fork
+  pinnedChildTabs: boolean
+  externalTreeApi: boolean
+  tabsSepsAutoExpand: boolean
+  tabsSepsCount: boolean
+  tabsSepsNameOnCreate: boolean
 }

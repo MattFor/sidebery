@@ -2238,6 +2238,13 @@ export function findSuccessorTab(tab: T.Tab, exclude?: readonly ID[]): T.Tab | u
   const dirNext = Settings.activateAfterClosingNext
   const dirPrev = Settings.activateAfterClosingPrev
   const stayInPanel = Settings.state.activateAfterClosingStayInPanel
+  // fork: a tab a folded separator or container hides is taken only when no other tab is left
+  let sepFallback: T.Tab | undefined
+  const sepHidden = (t: T.Tab): boolean => {
+    if (!Tabs.hiddenBySep(t)) return false
+    if (!sepFallback) sepFallback = t
+    return true
+  }
 
   if (tab.pinned && (dirNext || dirPrev)) {
     let discardedFallback: T.Tab | undefined
@@ -2256,6 +2263,7 @@ export function findSuccessorTab(tab: T.Tab, exclude?: readonly ID[]): T.Tab | u
         if (!foundTab?.pinned) break
         if (foundTab.removing) continue
         if (exclude && exclude.includes(foundTab.id)) continue
+        if (sepHidden(foundTab)) continue
 
         // Skip discarded tab
         if (skipDiscarded && foundTab.discarded) {
@@ -2272,6 +2280,7 @@ export function findSuccessorTab(tab: T.Tab, exclude?: readonly ID[]): T.Tab | u
         if (!foundTab?.pinned) break
         if (foundTab.removing) continue
         if (exclude && exclude.includes(foundTab.id)) continue
+        if (sepHidden(foundTab)) continue
 
         // Skip discarded tab
         if (skipDiscarded && foundTab.discarded) {
@@ -2291,6 +2300,7 @@ export function findSuccessorTab(tab: T.Tab, exclude?: readonly ID[]): T.Tab | u
         for (const t of panel.tabs) {
           if (t.removing) continue
           if (exclude && exclude.includes(t.id)) continue
+          if (sepHidden(t)) continue
 
           // Skip discarded tab
           if (skipDiscarded && t.discarded) {
@@ -2320,6 +2330,7 @@ export function findSuccessorTab(tab: T.Tab, exclude?: readonly ID[]): T.Tab | u
       for (const t of Tabs.list) {
         if (t.removing) continue
         if (exclude && exclude.includes(t.id)) continue
+        if (sepHidden(t)) continue
 
         // Skip discarded tab
         if (skipDiscarded && t.discarded) {
@@ -2334,7 +2345,7 @@ export function findSuccessorTab(tab: T.Tab, exclude?: readonly ID[]): T.Tab | u
 
     if (exclude && target && exclude.includes(target.id)) return discardedFallback
 
-    return target ?? discardedFallback
+    return target ?? discardedFallback ?? sepFallback
   }
 
   // If group tab linked with pinned tab switch to that pinned tab
@@ -2398,6 +2409,7 @@ export function findSuccessorTab(tab: T.Tab, exclude?: readonly ID[]): T.Tab | u
               }
               if (pTab.removing) continue
               if (exclude && exclude.includes(pTab.id)) continue
+              if (sepHidden(pTab)) continue
               target = Tabs.byId[pTab.id]
               break mainLoop
             }
@@ -2465,6 +2477,12 @@ export function findSuccessorTab(tab: T.Tab, exclude?: readonly ID[]): T.Tab | u
       continue
     }
 
+    // fork: so is a tab in a folded group, in both directions
+    if (sepHidden(foundTab)) {
+      if (!foldedFallback) foldedFallback = foundTab
+      continue
+    }
+
     // Skip discarded tab
     if (skipDiscarded && foundTab.discarded) {
       if (!discardedFallback) discardedFallback = foundTab
@@ -2500,8 +2518,8 @@ export function findSuccessorTab(tab: T.Tab, exclude?: readonly ID[]): T.Tab | u
         continue
       }
 
-      // Skip invisible tab
-      if (skipFolded && prev && prev.invisible) continue
+      // Skip invisible tab, or one in a folded group (fork)
+      if (skipFolded && prev && (prev.invisible || sepHidden(prev))) continue
 
       if (targetId !== tab.id && prev) {
         target = prev
@@ -2511,7 +2529,7 @@ export function findSuccessorTab(tab: T.Tab, exclude?: readonly ID[]): T.Tab | u
   }
 
   // Use fallback
-  if (!target) target = discardedFallback
+  if (!target) target = discardedFallback ?? sepFallback
   return target
 }
 

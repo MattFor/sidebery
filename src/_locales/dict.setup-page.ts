@@ -8293,6 +8293,29 @@ url:github\\.com\\/.+\\/\\d+; title:(?<v>#\\d+); bg:#fff; fg:#000
     zh_TW: '取消選擇',
     ja: '選択をリセット',
   },
+
+  // fork
+  'settings.pinned_child_tabs': {
+    en: 'Open tabs from a pinned tab as its children',
+  },
+  'settings.external_tree_api': {
+    en: 'Let other extensions read and arrange the tab tree',
+  },
+  'settings.external_tree_api_note': {
+    en: 'Tab Mirror needs this.',
+  },
+  'settings.nav_settings_tabs_separators': {
+    en: 'Separators and containers',
+  },
+  'settings.tabs_seps_auto_expand': {
+    en: 'Open a folded separator or container when a tab in it is activated or tabs are dropped on it',
+  },
+  'settings.tabs_seps_count': {
+    en: 'Show the count of hidden tabs on a folded separator or container',
+  },
+  'settings.tabs_seps_name_on_create': {
+    en: 'Ask for a name when a separator or container is made',
+  },
 }
 
 if (!window.translations) window.translations = setupPageTranslations

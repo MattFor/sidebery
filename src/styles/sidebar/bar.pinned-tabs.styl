@@ -26,7 +26,7 @@
 #root[data-pinned-tabs-position="panel"][data-pinned-tabs-list="true"] .PinnedTabsBar
 #root[data-pinned-tabs-position="top"][data-pinned-tabs-list="true"] .PinnedTabsBar
   flex-shrink: 0
-  max-height: 80%
+  max-height: var(--tabs-pinned-list-max-height)
   overflow-x: hidden
   overflow-y: auto
   scrollbar-width: thin
@@ -221,20 +221,22 @@
   bottom: 0
 
 // fork: a separator row, in the pinned list and in the panel. A container's head is the top of
-// its box; the box goes on through the rows of its group (.sep-box segments, drawn on each row)
+// its box; the box goes on through the rows of its group (.sep-box segments, drawn on each row).
+// Its look is in --tabs-sep-* and --tabs-box-* on #root (tab.styl); older custom CSS that sets
+// --sep-gap, --box-pad, --sep-box-border or --sep-box-bg here still wins.
 .TabSep
   // the gap above the row is part of it: a drop there lands on the row, and the frames of the
   // containers around it go on through it
-  --sep-gap: 2px
-  --box-pad: calc(var(--box-in, 0) * 4px)
+  --sep-gap: var(--tabs-sep-gap)
+  --box-pad: calc(var(--box-in, 0) * var(--tabs-box-inset))
   position: relative
   isolation: isolate
   display: flex
   align-items: center
   gap: 6px
   box-sizing: border-box
-  height: calc(22px + var(--sep-gap))
-  margin: 0 calc(var(--tabs-margin) + var(--box-pad)) calc(var(--box-ends, 0) * 3px)
+  height: calc(var(--tabs-sep-height) + var(--sep-gap))
+  margin: 0 calc(var(--tabs-margin) + var(--box-pad)) calc(var(--box-ends, 0) * var(--tabs-box-end-gap))
   padding: var(--sep-gap) 8px 0 calc(var(--tabs-padding) + 4px + var(--sep-x, 0) * var(--tabs-indent))
   border-radius: var(--tabs-border-radius)
   cursor: pointer
@@ -252,7 +254,7 @@
     flex: none
     width: 12px
     height: 12px
-    fill: var(--frame-fg)
+    fill: var(--tabs-sep-fg)
     opacity: .5
     transition: transform var(--d-fast)
   &[data-folded="true"] .sep-exp
@@ -263,8 +265,8 @@
     flex: none
     max-width: 75%
     font: var(--tabs-font)
-    font-size: rem(13)
-    color: var(--frame-fg)
+    font-size: var(--tabs-sep-font-size)
+    color: var(--tabs-sep-fg)
     opacity: .75
     overflow: hidden
     text-overflow: ellipsis
@@ -281,16 +283,16 @@
     flex: 1
     min-width: 12px
     height: 1px
-    opacity: var(--sep-opacity)
-    background-image: linear-gradient(90deg, var(--frame-fg), var(--frame-fg) 85%, transparent)
+    opacity: var(--tabs-sep-line-opacity)
+    background-image: linear-gradient(90deg, var(--tabs-sep-fg), var(--tabs-sep-fg) 85%, transparent)
   .sep-space
     flex: 1
   .sep-count
     position: relative
     flex: none
     font: var(--tabs-font)
-    font-size: rem(13)
-    color: var(--frame-fg)
+    font-size: var(--tabs-sep-font-size)
+    color: var(--tabs-sep-fg)
     opacity: .6
   &:hover .sep-exp
   &:hover .sep-name
@@ -298,11 +300,11 @@
 
 // A container's head: its name reads as the box's title
 .TabSep[data-box="true"]
-  --sep-gap: 3px
+  --sep-gap: var(--tabs-box-gap)
   .sep-name
     max-width: none
     flex: 0 1 auto
-    font-weight: 600
+    font-weight: var(--tabs-box-font-weight)
     opacity: .85
   &:hover
     background-image: none
@@ -312,15 +314,15 @@
 
 // One segment of a container's box on a row: the tint under the row, the frame above it
 .sep-box
-  --sep-box-border: @css{color-mix(in srgb, var(--frame-fg) 22%, transparent)}
-  --sep-box-bg: @css{color-mix(in srgb, var(--frame-fg) 4%, transparent)}
+  --sep-box-border: var(--tabs-box-border)
+  --sep-box-bg: var(--tabs-box-bg)
   position: absolute
   top: 0
   // a frame goes on under the row through the steps of the frames that end on it
-  bottom: calc(var(--box-d, 0) * -3px)
-  // an outer frame stands out by 4px for each container inside it
-  left: calc(var(--box-x, 0) * var(--tabs-indent) - var(--box-o, 0) * 4px)
-  right: calc(var(--box-o, 0) * -4px)
+  bottom: calc(var(--box-d, 0) * var(--tabs-box-end-gap) * -1)
+  // an outer frame stands out by --tabs-box-inset for each container inside it
+  left: calc(var(--box-x, 0) * var(--tabs-indent) - var(--box-o, 0) * var(--tabs-box-inset))
+  right: calc(var(--box-o, 0) * var(--tabs-box-inset) * -1)
   background-color: var(--sep-box-bg)
   pointer-events: none
   &:before

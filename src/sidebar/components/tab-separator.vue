@@ -31,13 +31,14 @@
   .sep-name(v-else-if="name") {{name}}
   .sep-line(v-if="!box")
   .sep-space(v-else)
-  .sep-count(v-if="folded && count") {{count}}
+  .sep-count(v-if="Settings.state.tabsSepsCount && folded && count") {{count}}
 </template>
 
 <script lang="ts" setup>
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { translate } from 'src/dict'
 import * as Tabs from 'src/services/tabs.fg'
+import * as Settings from 'src/services/settings'
 import * as Menu from 'src/services/menu.fg'
 import * as Selection from 'src/services/selection.fg'
 import { Tab } from 'src/types'

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { PanelType } from 'src/enums'
+import type { Tab } from 'src/types'
 import * as D from 'src/defaults'
 import * as Tabs from 'src/services/tabs.fg'
 import * as Sidebar from 'src/services/sidebar.fg'
@@ -326,6 +327,27 @@ describe('Pinned tabs tree folding', () => {
     Settings.state.pinnedAutoGroup = false
     Settings.state.tabsTree = false
     expect(Tabs.getParentForNewTab(panel, { openerTabId: p1.id })).toBeUndefined()
+  })
+
+  test('with pinnedChildTabs off a tab opened from a pinned tab is placed as upstream places it', () => {
+    const panel = setupPanel('p1')
+    const p1 = addMTab({ id: 1, pinned: true })
+    const p2Panel = setupPanel('p2')
+    // a link opened from pinned tab 1 while panel p2 is active
+    const link = { openerTabId: p1.id, index: 1 } as Tab
+    expect(Tabs.getParentForNewTab(panel, link)).toBe(p1.id)
+    expect(Tabs.getPanelForNewTab(link)).toBe(panel)
+
+    Settings.state.pinnedChildTabs = false
+    expect(Tabs.getParentForNewTab(panel, link)).toBeUndefined()
+    // moveNewTabPin 'start': the active panel
+    expect(Tabs.getPanelForNewTab(link)).toBe(p2Panel)
+
+    // "New child tab" still nests
+    ;(browser.tabs as any).create = vi.fn(() => Promise.resolve({}))
+    Tabs.createChildTab(p1.id)
+    expect([...Tabs.newTabPropsByIndex.values()]).toStrictEqual([{ parentId: 1, panelId: 'p1' }])
+    Tabs.newTabPropsByIndex.clear()
   })
 
   test('collapseInactiveBranches menu option folds inactive pinned branches and keeps active branch open', () => {

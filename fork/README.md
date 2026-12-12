@@ -5,8 +5,9 @@ This fork is Sidebery with a door for other extensions. Another extension can re
 rename tabs, and hear when any of that changes. Stock Sidebery has no way in for other extensions
 yet ([#616](https://github.com/mbnuqw/sidebery/issues/616)). When it has one, this fork is retired.
 
-The addition is `src/services/folds.external.fg.ts`, its call in `src/sidebar/sidebar.ts` and one
-line in `_saveTabData` (`src/services/tabs.fg.ts`) that sends the change notice.
+The addition is `src/services/folds.external.fg.ts`, its calls in `src/sidebar/sidebar.ts` and
+`src/services/settings.fg.ts`, one line in `_saveTabData` (`src/services/tabs.fg.ts`) that sends
+the change notice, and the `externalTreeApi` setting.
 The fork also installs its updates at once (`src/bg/background.ts`) where Sidebery waits for a
 browser restart. It also rebuilds its tab list when tabs were moved or pinned while it checked new
 tabs for a session restore (`src/services/tabs.fg.handlers.ts`). Sidebery drops those events, and
@@ -42,6 +43,49 @@ lower edge of a container's last tab to make it the last one. When the first or 
 closes or is dragged away, the group stays: the tab beside it inside the group takes over its mark.
 When a parent closes and its children move up, they take its place in its groups. A closed tab that
 is reopened in its place takes its marks back.
+
+## Settings
+
+The fork adds five options to the settings page. Each one is on by default, which is the behaviour
+described above.
+
+- General, "Let other extensions read and arrange the tab tree". Off, the door is closed: the
+  sidebar answers no message from another extension and sends no change notice. Tab Mirror needs it.
+- Tabs, Pinned tabs, "Open tabs from a pinned tab as its children". Off, a link opened from a pinned
+  tab is placed as in stock Sidebery. "Pin as section", a drop on a pinned tab and "New child tab"
+  still nest.
+- Tabs, Separators and containers, "Open a folded separator or container when a tab in it is
+  activated or tabs are dropped on it". Off, a folded group opens only on a click on its head or
+  from another extension.
+- Tabs, Separators and containers, "Show the count of hidden tabs on a folded separator or
+  container".
+- Tabs, Separators and containers, "Ask for a name when a separator or container is made". Off, a
+  new head has no name until you choose "Rename" in its menu.
+
+A tab that closes does not hand over to a tab in a folded separator or container, as long as
+another tab is left. In "previously active" mode this follows the "Ignore folded tabs" option.
+
+The look of separators, containers and the pinned list comes from these variables. The styles
+editor lists them under Tabs, and a value set there replaces the default.
+
+| Variable                        | Default                                                | What it sets                                             |
+|---------------------------------|--------------------------------------------------------|----------------------------------------------------------|
+| `--tabs-sep-height`             | `22px`                                                 | Height of a separator row, without the gap above it      |
+| `--tabs-sep-gap`                | `2px`                                                  | Gap above a separator                                    |
+| `--tabs-box-gap`                | `3px`                                                  | Gap above a container head                               |
+| `--tabs-sep-font-size`          | `0.8125rem`                                            | Name and count; the font family comes from `--tabs-font` |
+| `--tabs-box-font-weight`        | `600`                                                  | Container name                                           |
+| `--tabs-sep-fg`                 | `var(--frame-fg)`                                      | Name, arrow, count and line                              |
+| `--tabs-sep-line-opacity`       | `.16` dark, `.3` light                                 | Separator line, in the pinned list and in the panel      |
+| `--tabs-box-border`             | `color-mix(in srgb, var(--frame-fg) 22%, transparent)` | Container frame                                          |
+| `--tabs-box-bg`                 | `color-mix(in srgb, var(--frame-fg) 4%, transparent)`  | Container fill                                           |
+| `--tabs-box-inset`              | `4px`                                                  | Inset for each container inside another                  |
+| `--tabs-box-end-gap`            | `3px`                                                  | Step for each container that ends on a row               |
+| `--tabs-pinned-list-max-height` | `80%`                                                  | Height of the pinned list before it scrolls              |
+
+Custom CSS that sets the older names `--sep-gap`, `--box-pad`, `--sep-box-border` or `--sep-box-bg`
+on a separator row or a container still works there. `--sep-opacity` sets only the line under the
+pinned list; a separator line takes `--tabs-sep-line-opacity`.
 
 ## Usage
 

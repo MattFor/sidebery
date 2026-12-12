@@ -300,6 +300,13 @@ export const DEFAULT_SETTINGS: SettingsState = {
   selectCyclic: false,
   loopPanelsIgnoreHidden: false,
   kbNewTabInPanelPos: 'general',
+
+  // fork
+  pinnedChildTabs: true,
+  externalTreeApi: true,
+  tabsSepsAutoExpand: true,
+  tabsSepsCount: true,
+  tabsSepsNameOnCreate: true,
 }
 
 // prettier-ignore

@@ -77,6 +77,14 @@ section(ref="el")
     :default="DEFAULT_SETTINGS.copyTemplates"
     :note="translate('settings.copy_templates_note')"
     @update:value="Settings.saveDebounced(500)")
+  //- fork
+  ToggleField(
+    label="settings.external_tree_api"
+    dbg="externalTreeApi"
+    v-model:value="Settings.state.externalTreeApi"
+    :default="DEFAULT_SETTINGS.externalTreeApi"
+    :note="translate('settings.external_tree_api_note')"
+    @update:value="Settings.saveDebounced(150)")
   .ctrls
     .btn(@click="showStorageView") {{translate('settings.storage_btn')}} ~{{SetupPage.reactive.storageOveral}}
     .btn(@click="showPermissionsPopup") {{translate('settings.permissions_btn')}}

@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { PanelType } from 'src/enums'
+import { InstanceType, PanelType } from 'src/enums'
 import * as D from 'src/defaults'
 import * as Tabs from 'src/services/tabs.fg'
 import * as Sidebar from 'src/services/sidebar.fg'
 import * as Settings from 'src/services/settings'
+import { updateSettings } from 'src/services/settings.fg'
+import * as Info from 'src/services/info'
 import * as Windows from 'src/services/windows.fg'
 import { setupExternalFolds } from 'src/services/folds.external.fg'
 import { addMTab, resetMTabs, setDefaultMTabPanel } from 'src/defaults/mocks.tabs.fg'
@@ -14,8 +16,24 @@ type Listener = (msg: any, sender: { id?: string }) => Promise<unknown> | undefi
 
 describe('The door for other extensions', () => {
   let listener: Listener | undefined
+  let attached: Set<Listener>
   let moved: number[][]
   let notices: [string, unknown][]
+
+  // As Firefox delivers a message from another extension: the first answer of the listeners.
+  // With no listener at all the sender gets an error, as from stock Sidebery.
+  function send(msg: unknown, sender: { id?: string } = {}): Promise<unknown> {
+    if (!attached.size) {
+      return Promise.reject(
+        new Error('Could not establish connection. Receiving end does not exist.')
+      )
+    }
+    for (const fn of attached) {
+      const answer = fn(msg, sender)
+      if (answer !== undefined) return answer
+    }
+    return Promise.resolve(undefined)
+  }
 
   beforeEach(() => {
     Settings.resetSettings()
@@ -33,7 +51,11 @@ describe('The door for other extensions', () => {
     ;(browser.tabs as any).query = vi.fn(() =>
       Promise.resolve(Tabs.list.map((t, index) => ({ id: t.id, index, pinned: t.pinned })))
     )
-    ;(browser.runtime as any).onMessageExternal = { addListener: (fn: Listener) => (listener = fn) }
+    attached = new Set()
+    ;(browser.runtime as any).onMessageExternal = {
+      addListener: (fn: Listener) => attached.add((listener = fn)),
+      removeListener: (fn: Listener) => attached.delete(fn),
+    }
     ;(browser.runtime as any).sendMessage = vi.fn((id: string, msg: unknown) => {
       notices.push([id, msg])
       return Promise.resolve()
@@ -182,6 +204,40 @@ describe('The door for other extensions', () => {
     await vi.advanceTimersByTimeAsync(100)
     vi.useRealTimers()
     expect(Tabs.byId[3]?.customColor).toBeUndefined()
+    expect(notices).toStrictEqual([['other@ext', { type: 'sidebery-changed', windowId: 10 }]])
+  })
+
+  // Last in the file: the sidebar flag cannot be unset
+  test('switched off, the door is gone: no answer, no notice; switched on, it works again', async () => {
+    Info.setInstanceType(InstanceType.sidebar)
+    setup()
+    const caller = { id: 'other@ext' }
+    const turn = (on: boolean) => updateSettings({ ...Settings.state, externalTreeApi: on })
+    const gone = 'Receiving end does not exist'
+    await send({ type: 'sidebery-tree', windowId: 10 }, caller)
+
+    vi.useFakeTimers()
+    // a notice already on its way is dropped too
+    Tabs.setCustomColor([2], 'red')
+    turn(false)
+    await expect(send({ type: 'sidebery-tree', windowId: 10 }, caller)).rejects.toThrow(gone)
+    await expect(send({ type: 'sidebery-set', tabId: 3, color: 'blue' }, caller)).rejects.toThrow(
+      gone
+    )
+    expect(Tabs.byId[3]?.customColor).toBeUndefined()
+    Tabs.setCustomColor([4], 'green')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(notices).toStrictEqual([])
+
+    turn(true)
+    await expect(send({ type: 'sidebery-set', tabId: 3, color: 'blue' }, caller)).resolves.toBe(
+      true
+    )
+    const tree = (await send({ type: 'sidebery-tree', windowId: 10 }, caller)) as any[]
+    expect(tree.find(n => n.id === 3)?.color).toBe('blue')
+    Tabs.setCustomColor([5], 'red')
+    await vi.advanceTimersByTimeAsync(100)
+    vi.useRealTimers()
     expect(notices).toStrictEqual([['other@ext', { type: 'sidebery-changed', windowId: 10 }]])
   })
 })

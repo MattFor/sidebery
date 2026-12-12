@@ -603,6 +603,21 @@ describe('Dropping tabs onto pinned tabs', () => {
         expect(Tabs.byId[5]?.seps).toStrictEqual([{ name: 'Box', box: true }])
       })
 
+      test('with auto-opening off, a drop on the row of a folded group leaves it folded', async () => {
+        Settings.state.tabsSepsAutoExpand = false
+        setup(position, [
+          { id: 1, pinned: true },
+          { id: 2, pinned: true, seps: [{ name: 'Dev', box: false, folded: true }] },
+          { id: 3, pinned: true },
+          { id: 4, pinned: true, seps: [{ name: 'Box', box: true, folded: true }], sepEnd: 1 },
+          { id: 5 },
+        ])
+        await drop(1, overSepRow(2))
+        expect(Tabs.byId[1]?.seps).toStrictEqual([{ name: 'Dev', box: false, folded: true }])
+        await drop(5, overSepRow(4))
+        expect(Tabs.byId[5]?.seps).toStrictEqual([{ name: 'Box', box: true, folded: true }])
+      })
+
       // Pinned 1 2 3 4 5: Box holds 2 and 3, Low holds 5
       const TWO = [
         { id: 1, pinned: true },

@@ -26,6 +26,18 @@
   --tabs-activated-color-layer-opacity: .3
   --tabs-discarded-favicon-opacity: .48
   --tabs-discarded-title-opacity: .56
+  // fork: separators and containers (bar.pinned-tabs.styl), the pinned list
+  --tabs-sep-height: 22px
+  --tabs-sep-gap: 2px
+  --tabs-box-gap: 3px
+  --tabs-sep-font-size: rem(13)
+  --tabs-box-font-weight: 600
+  --tabs-sep-fg: var(--frame-fg)
+  --tabs-box-border: @css{color-mix(in srgb, var(--frame-fg) 22%, transparent)}
+  --tabs-box-bg: @css{color-mix(in srgb, var(--frame-fg) 4%, transparent)}
+  --tabs-box-inset: 4px
+  --tabs-box-end-gap: 3px
+  --tabs-pinned-list-max-height: 80%
 #root[data-density="compact"]
   --tabs-pinned-height: 28px
   --tabs-pinned-width: 28px
@@ -45,12 +57,16 @@
   --tabs-notification-badge-dot-bg: rgb(217, 83, 79)
   --tabs-notification-badge-count-bg: rgb(217, 83, 79)
   --tabs-notification-badge-count-fg: #ffffff
+  // fork
+  --tabs-sep-line-opacity: .16
 #root[data-frame-color-scheme="light"]
   --tabs-progress-bg: #00000016
   --tabs-lvl-opacity: .3
   --tabs-notification-badge-dot-bg: rgb(217, 83, 79)
   --tabs-notification-badge-count-bg: rgb(217, 83, 79)
   --tabs-notification-badge-count-fg: #ffffff
+  // fork
+  --tabs-sep-line-opacity: .3
 
 .Tab
   --tabs-title-padding-vert: calc(var(--tabs-title-padding-top) + var(--tabs-title-padding-bottom))
@@ -60,11 +76,11 @@
 
   position: relative
   contain: layout style
-  // fork: a row inside nested containers stands in by 4px for each one around the innermost;
-  // containers that end on it end one under the other, 3px apart
-  --box-pad: calc(var(--box-in, 0) * 4px)
+  // fork: a row inside nested containers stands in by --tabs-box-inset for each one around the
+  // innermost; containers that end on it end one under the other, --tabs-box-end-gap apart
+  --box-pad: calc(var(--box-in, 0) * var(--tabs-box-inset))
   width: calc(100% - var(--tabs-margin) * 2 - var(--box-pad) * 2)
-  margin: 0 calc(var(--tabs-margin) + var(--box-pad)) calc(var(--box-ends, 0) * 3px)
+  margin: 0 calc(var(--tabs-margin) + var(--box-pad)) calc(var(--box-ends, 0) * var(--tabs-box-end-gap))
   padding-bottom: var(--tabs-margin)
   z-index: 10
   transition: transform var(--d-norm), opacity var(--d-fast), padding var(--d-fast), pointer-events var(--d-fast) linear allow-discrete

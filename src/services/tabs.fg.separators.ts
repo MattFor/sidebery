@@ -743,7 +743,7 @@ export function addSep(tab: T.Tab, at?: number): void {
   const i = Math.min(at ?? heads.length, heads.length)
   heads.splice(i, 0, { name: '', box: false })
   setSeps(tab, heads)
-  editSep(tab, i)
+  if (Settings.state.tabsSepsNameOnCreate) editSep(tab, i)
 }
 
 /** Two plain separators in a row on one tab would leave the upper one no tabs */
@@ -788,6 +788,8 @@ export function renameSep(tab: T.Tab, i: number, name: string): void {
 export function foldSep(tab: T.Tab, i: number, folded: boolean): void {
   if (!tab.seps?.[i] || !!tab.seps[i].folded === folded) return
   setHead(tab, i, { folded })
+  // the tab that follows the active one when it closes is not one the fold hides
+  Tabs.updateSuccessionDebounced(0)
 }
 
 /** The tabs a selection puts in a container: the topmost ones, in list order */
@@ -911,7 +913,7 @@ export async function boxSelected(ids: ID[], targetId?: ID): Promise<void> {
   if (!head || f === -1 || l < f) return Logs.warn('Tabs.boxSelected: tabs are gone')
   const i = boxRun(sibs, f, l)
   Selection.resetSelection()
-  editSep(head, i)
+  if (Settings.state.tabsSepsNameOnCreate) editSep(head, i)
 }
 
 /**
@@ -1218,12 +1220,26 @@ export function pinnedBySidebery(tab: T.Tab): void {
   if (openOnPin.delete(tab.id)) showSepGroupOf(tab)
 }
 
-/** A tab activated inside folded groups opens them, its parents' groups too */
+/**
+ * A tab activated inside folded groups opens them, its parents' groups too. Every group that
+ * opens by itself goes through here: activation, drops, moves and pins.
+ */
 export function showSepGroupOf(tab: T.Tab): void {
+  if (!Settings.state.tabsSepsAutoExpand) return
   if (!Tabs.list.some(t => t.seps?.some(h => h.folded))) return
   for (let t: T.Tab | undefined = tab, guard = 64; t && guard--; t = Tabs.byId[t.parentId]) {
     for (const g of parse(siblings(t)).of.get(t.id) ?? NO_GROUPS) {
       if (g.head.folded) foldSep(g.tab, g.i, false)
     }
   }
+}
+
+/** Whether a folded group hides the tab, its parents' groups too, in a list that draws them */
+export function hiddenBySep(tab: T.Tab): boolean {
+  if (!Tabs.list.some(t => t.seps?.some(h => h.folded))) return false
+  for (let t: T.Tab | undefined = tab, guard = 64; t && guard--; t = Tabs.byId[t.parentId]) {
+    if (!drawsSeps(t)) continue
+    for (const g of parse(siblings(t)).of.get(t.id) ?? NO_GROUPS) if (g.head.folded) return true
+  }
+  return false
 }

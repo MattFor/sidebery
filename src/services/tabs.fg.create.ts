@@ -658,7 +658,7 @@ export function getPanelForNewTab(tab: Tab): TabsPanel | undefined {
 
   // Find panel for tab opened from pinned tab
   if (parentTab && parentTab.pinned) {
-    if (Settings.state.pinnedTabsPosition === 'panel') {
+    if (Settings.state.pinnedChildTabs && Settings.state.pinnedTabsPosition === 'panel') {
       const panelOfParent = Sidebar.panelsById[parentTab.panelId]
       if (
         Utils.isTabsPanel(panelOfParent) &&
@@ -857,7 +857,9 @@ export function getParentForNewTab(panel: Panel, conf?: ParentForNewTabConf): ID
 
   // Place new tab opened from pinned tab
   if (parent && parent.pinned) {
-    if (Settings.state.tabsTree && !Settings.state.pinnedAutoGroup) return openerTabId
+    const nest =
+      Settings.state.tabsTree && !Settings.state.pinnedAutoGroup && Settings.state.pinnedChildTabs
+    if (nest) return openerTabId
     return
   }
 

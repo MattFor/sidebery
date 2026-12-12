@@ -1,7 +1,8 @@
 // Fork addition (MattFor/sidebery): a door for other extensions. They can read a window's tree
 // (parents, folds, custom colors and titles), lay its tabs out, fold, color and rename tabs, and
 // hear when any of it changes. Stock Sidebery has no door for other extensions yet (issue #616);
-// this file, its call in sidebar.ts and its call in tabs.fg.ts go away when it has.
+// this file, its calls in sidebar.ts, tabs.fg.ts and settings.fg.ts and the externalTreeApi
+// setting go away when it has.
 import type * as T from 'src/types'
 import * as Tabs from 'src/services/tabs.fg'
 import * as Windows from 'src/services/windows.fg'
@@ -30,12 +31,18 @@ type ExternalListener = (
   sender: { id?: string }
 ) => Promise<unknown> | undefined
 
+interface ExternalEvent {
+  addListener: (fn: ExternalListener) => void
+  removeListener: (fn: ExternalListener) => void
+}
+
 // Extensions that read the tree hear about changes until a notice to them fails
 const listeners = new Set<string>()
 let noticeTimer: number | undefined
 
 /** Called whenever a tab's parent, fold, panel, color or title is saved */
 export function changed(): void {
+  if (!Settings.state.externalTreeApi) return
   if (!listeners.size || noticeTimer !== undefined) return
   noticeTimer = setTimeout(() => {
     noticeTimer = undefined
@@ -202,35 +209,48 @@ function set(msg: DoorMessage, tab: T.Tab): boolean {
   return true
 }
 
-export function setupExternalFolds(): void {
-  const runtime = browser.runtime as unknown as {
-    onMessageExternal: { addListener: (fn: ExternalListener) => void }
+// Not answering leaves the question to the sidebar of the window that owns the tab.
+const onMessage: ExternalListener = (msg, sender) => {
+  if (!Settings.state.externalTreeApi) return
+  if (!msg || !Tabs.ready) return
+
+  if (msg.windowId === Windows.id) {
+    if (msg.type === 'sidebery-tree') {
+      if (sender.id) listeners.add(sender.id)
+      return Promise.resolve(tree())
+    }
+    if (msg.type === 'sidebery-folds') {
+      return Promise.resolve(Tabs.list.filter(t => t.folded).map(t => t.id))
+    }
+    if (msg.type === 'sidebery-arrange') return arrange(msg.tabs)
   }
 
-  // Not answering leaves the question to the sidebar of the window that owns the tab.
-  runtime.onMessageExternal.addListener((msg, sender) => {
-    if (!msg || !Tabs.ready) return
+  const tab = isId(msg.tabId) ? Tabs.byId[msg.tabId] : undefined
+  if (!tab) return
 
-    if (msg.windowId === Windows.id) {
-      if (msg.type === 'sidebery-tree') {
-        if (sender.id) listeners.add(sender.id)
-        return Promise.resolve(tree())
-      }
-      if (msg.type === 'sidebery-folds') {
-        return Promise.resolve(Tabs.list.filter(t => t.folded).map(t => t.id))
-      }
-      if (msg.type === 'sidebery-arrange') return arrange(msg.tabs)
-    }
+  if (msg.type === 'sidebery-fold' && typeof msg.folded === 'boolean') {
+    if (msg.folded && tab.isParent && !tab.folded) Tabs.foldTabsBranch(tab.id)
+    if (!msg.folded && tab.folded) Tabs.expTabsBranch(tab.id, true, true)
+    return Promise.resolve(tab.folded === msg.folded)
+  }
 
-    const tab = isId(msg.tabId) ? Tabs.byId[msg.tabId] : undefined
-    if (!tab) return
+  if (msg.type === 'sidebery-set') return Promise.resolve(set(msg, tab))
+}
 
-    if (msg.type === 'sidebery-fold' && typeof msg.folded === 'boolean') {
-      if (msg.folded && tab.isParent && !tab.folded) Tabs.foldTabsBranch(tab.id)
-      if (!msg.folded && tab.folded) Tabs.expTabsBranch(tab.id, true, true)
-      return Promise.resolve(tab.folded === msg.folded)
-    }
-
-    if (msg.type === 'sidebery-set') return Promise.resolve(set(msg, tab))
-  })
+/**
+ * Open or close the door as the setting says; run again when it changes. A closed door has no
+ * listener at all, so a caller gets the same error as from stock Sidebery.
+ */
+export function setupExternalFolds(): void {
+  const event = (browser.runtime as unknown as { onMessageExternal: ExternalEvent })
+    .onMessageExternal
+  if (Settings.state.externalTreeApi) {
+    // the browser adds a listener only once
+    event.addListener(onMessage)
+    return
+  }
+  event.removeListener(onMessage)
+  listeners.clear()
+  clearTimeout(noticeTimer)
+  noticeTimer = undefined
 }

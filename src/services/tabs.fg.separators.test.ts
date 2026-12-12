@@ -273,6 +273,107 @@ describe('Separators and containers', () => {
     })
   })
 
+  describe('settings', () => {
+    // As the browser reports a tab that became active
+    function activate(id: ID) {
+      const handlers: Record<string, (...args: any[]) => any> = {}
+      for (const name of [
+        'onCreated',
+        'onUpdated',
+        'onRemoved',
+        'onMoved',
+        'onDetached',
+        'onAttached',
+        'onActivated',
+      ]) {
+        ;(browser.tabs as any)[name] = {
+          addListener: (fn: (...args: any[]) => any) => (handlers[name] = fn),
+          removeListener: vi.fn(),
+        }
+      }
+      Tabs.setupTabsListeners()
+      handlers.onActivated({ windowId: 10, tabId: id, previousTabId: D.NOID })
+      Tabs.resetTabsListeners()
+    }
+
+    test('without asking for a name, a new separator or container opens no name input', async () => {
+      Settings.state.tabsSepsNameOnCreate = false
+      setup()
+      Tabs.sepEdit.key = ''
+      Tabs.addSep(tab(2))
+      await Tabs.boxSelected([4, 5])
+      expect(marks()).toStrictEqual(['2<', '4{', '5}'])
+      expect(Tabs.sepEditing()).toBeUndefined()
+      // the head's Rename still opens it
+      Tabs.editSep(tab(4), 0)
+      expect(Tabs.sepEditing()).toStrictEqual([4, 0])
+    })
+
+    test('with auto-opening off, a tab activated in a folded group leaves it folded', () => {
+      setup([{ id: 9 }, { id: 10 }])
+      sep(9, 'Low', true)
+      Settings.state.tabsSepsAutoExpand = false
+      activate(10)
+      expect(Tabs.activeId).toBe(10)
+      expect(tab(9).seps?.[0].folded).toBe(true)
+      expect(list()).toStrictEqual(['8', '[Low+2]'])
+
+      // a click on the head still opens it
+      Tabs.foldSep(tab(9), 0, false)
+      expect(list()).toStrictEqual(['8', '[Low]', '9', '10'])
+
+      Settings.state.tabsSepsAutoExpand = true
+      Tabs.foldSep(tab(9), 0, true)
+      activate(9)
+      expect(tab(9).seps?.[0].folded).toBeUndefined()
+    })
+  })
+
+  describe('a tab that closes', () => {
+    const hidden = () => Tabs.list.filter(t => Tabs.hiddenBySep(t)).map(t => t.id)
+
+    test('a tab is hidden by a folded group around it or around a tab above it in the tree', () => {
+      setup([{ id: 9, parentId: 8 }, { id: 10 }])
+      sep(2, 'Dev', true)
+      sep(5, 'Uni')
+      sep(8, 'Low', true)
+      sep(10, 'End')
+      expect(hidden()).toStrictEqual([2, 3, 4, 6, 7, 8, 9])
+      // icon-only pinned tabs draw no separators; the section tabs are drawn in the panel
+      Settings.state.pinnedTabsList = false
+      expect(hidden()).toStrictEqual([8, 9])
+      Tabs.foldSep(tab(8), 0, false)
+      expect(hidden()).toStrictEqual([])
+    })
+
+    test('the tab that takes over is not one a folded group hides, unless no other is left', () => {
+      setup([{ id: 9 }, { id: 10 }, { id: 11 }])
+      sep(9, 'Low', true)
+      sep(11, 'End')
+      // 'next': below 8 lie 9 and 10, folded
+      expect(Tabs.findSuccessorTab(tab(8))?.id).toBe(11)
+      // the last tab goes up past them
+      expect(Tabs.findSuccessorTab(tab(11))?.id).toBe(8)
+      // a pinned tab skips the pinned tabs a folded group hides
+      sep(5, 'Pin', true)
+      expect(Tabs.findSuccessorTab(tab(1))?.id).toBe(4)
+      // only the folded ones are left
+      expect(Tabs.findSuccessorTab(tab(8), [5, 11, 1, 2, 3, 4, 6, 7])?.id).toBe(9)
+    })
+
+    test('with the previously active tab, a folded group is skipped as a folded branch is', () => {
+      Settings.state.activateAfterClosing = 'prev_act'
+      Settings.updPrecalcSettings()
+      setup([{ id: 9 }, { id: 10 }, { id: 11 }])
+      sep(9, 'Low')
+      Tabs.writeActiveTabsHistory(tab(8), tab(9))
+      Tabs.writeActiveTabsHistory(tab(9), tab(11))
+      expect(Tabs.findSuccessorTab(tab(11))?.id).toBe(9)
+      Tabs.foldSep(tab(9), 0, true)
+      expect(Tabs.findSuccessorTab(tab(11))?.id).toBe(8)
+    })
+  })
+
   describe('the door', () => {
     test('it reads separators and sets them; a missing field leaves them', async () => {
       setup()

@@ -14,6 +14,7 @@ import * as Search from 'src/services/search.fg'
 import * as Sync from 'src/services/sync.fg'
 import * as Logs from 'src/services/logs'
 import * as Notifications from 'src/services/notifications.fg'
+import * as Door from 'src/services/folds.external.fg'
 import { translate } from 'src/dict'
 
 import * as Settings from 'src/services/settings'
@@ -136,6 +137,8 @@ export function updateSettings(settings?: SettingsState | null): void {
   const stickyAncestorTabs = prev.stickyAncestorTabs !== next.stickyAncestorTabs
   const stickyAncestorTabsLimit = prev.stickyAncestorTabsLimit !== next.stickyAncestorTabsLimit
   const stickyAncestorTabsLayout = prev.stickyAncestorTabsLayout !== next.stickyAncestorTabsLayout
+  // fork
+  const externalTreeApi = prev.externalTreeApi !== next.externalTreeApi
 
   // Update settings of this instance
   Utils.updateObject(Settings.state, settings, Settings.state)
@@ -255,6 +258,9 @@ export function updateSettings(settings?: SettingsState | null): void {
       else Tabs.resetStickyTabs(actPanel)
     }
   }
+
+  // fork
+  if (Info.isSidebar && externalTreeApi) Door.setupExternalFolds()
 }
 
 export function resetSettings(): void {
