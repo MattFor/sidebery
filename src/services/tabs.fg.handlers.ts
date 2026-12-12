@@ -333,8 +333,14 @@ async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
         return
       }
 
-      Tabs.removedTabs.splice(prevPosIndex, 1)
-      reopenedTabPanel = Sidebar.panelsById[reopenedTabInfo.panelId]
+      // fork: the answer came too late to tell. A tab a link opened only shares the closed
+      // tab's title ("New Tab" at first): it is a new one and goes under its opener.
+      if (initialOpener && tab.reopened !== true) {
+        reopenedTabInfo = undefined
+      } else {
+        Tabs.removedTabs.splice(prevPosIndex, 1)
+        reopenedTabPanel = Sidebar.panelsById[reopenedTabInfo.panelId]
+      }
     }
   }
 

@@ -1223,6 +1223,8 @@ describe('Separators and containers', () => {
 describe('Separators and containers when the browser closes tabs', () => {
   const handlers: Record<string, (...args: any[]) => any> = {}
   beforeEach(() => {
+    // the handlers keep timers between events: no test waits on the real clock
+    vi.useFakeTimers()
     Tabs.forgetClosedSeps()
     Settings.resetSettings()
     Settings.state.tabsTree = true
@@ -1250,7 +1252,9 @@ describe('Separators and containers when the browser closes tabs', () => {
     setDefaultMTabPanel('p1')
     Sidebar.setActivePanelId('p1')
   })
-  afterEach(() => {
+  afterEach(async () => {
+    // what the handlers left waiting ends here, not in the next test
+    await vi.advanceTimersByTimeAsync(3000)
     Tabs.resetTabsListeners()
     Selection.resetSelection()
     Tabs.cancelCachingTabsData()
@@ -1261,6 +1265,7 @@ describe('Separators and containers when the browser closes tabs', () => {
     resetMSidebar()
     Windows.setCurrentId(D.NOID)
     Settings.resetSettings()
+    vi.useRealTimers()
   })
 
   const tab = (id: ID) => Tabs.byId[id] as Tab
@@ -1301,9 +1306,56 @@ describe('Separators and containers when the browser closes tabs', () => {
       discarded: false,
     })
     await flush()
-    await new Promise(r => setTimeout(r, 120))
+    await vi.advanceTimersByTimeAsync(120)
     await flush()
   }
+  // a link opens a tab: the browser makes it last, with the title "New Tab", then loads the page
+  const link = async (id: ID, opener: ID, answerAfter: number, stored?: object) => {
+    const answer = (ok: (v: unknown) => void) => setTimeout(() => ok(stored), answerAfter)
+    ;(browser.sessions as any).getTabValue = vi.fn(() => new Promise(answer))
+    handlers.onCreated({
+      id,
+      windowId: 10,
+      index: Tabs.list.length,
+      title: 'New Tab',
+      url: 'about:blank',
+      openerTabId: opener,
+      active: true,
+      pinned: false,
+      status: 'complete',
+      discarded: false,
+    })
+    await vi.advanceTimersByTimeAsync(1000)
+    await flush()
+  }
+
+  test('a tab a link opens goes under its opener, whatever closed tab had its first title', async () => {
+    Settings.state.moveNewTabParent = 'last_child'
+    Settings.state.moveNewTab = 'end'
+    open([{ id: 1 }, { id: 2 }, { id: 3, parentId: 2 }, { id: 4 }, { id: 5, title: 'New Tab' }])
+    close(5)
+    // the browser is busy: its answer comes after Sidebery stops waiting for it
+    await link(9, 2, 300)
+    expect(tree()).toStrictEqual(['1', '2', '3^2', '9^2', '4'])
+    // the closed tab is still on record for a real reopen
+    expect(Tabs.removedTabs.map(r => r.id)).toStrictEqual([5])
+    close(9)
+    Tabs.setRemovedTabs(Tabs.removedTabs.filter(r => r.id === 5))
+    // and with an answer in time
+    await link(10, 2, 10)
+    expect(tree()).toStrictEqual(['1', '2', '3^2', '10^2', '4'])
+  })
+
+  test('a reopened tab that has an opener still goes back to its place', async () => {
+    Settings.state.moveNewTabParent = 'last_child'
+    Settings.state.moveNewTab = 'end'
+    open([{ id: 1 }, { id: 2 }, { id: 3, parentId: 2 }, { id: 4 }, { id: 5, title: 'New Tab' }])
+    close(5)
+    // the browser says it kept data for the tab: it is the closed one, back where it was
+    await link(9, 2, 10, { id: 5 })
+    expect(tree()).toStrictEqual(['1', '2', '3^2', '4', '9'])
+    expect(Tabs.removedTabs).toStrictEqual([])
+  })
 
   test('a parent the browser pins leaves its container to the tabs that stay', () => {
     open([
