@@ -576,7 +576,7 @@ export function addToVisibleTabs(panelId: ID, tab: T.Tab) {
   if (panel.filteredTabs) return Search.search(undefined)
 
   if (pinnedBranchesInBar() && getPinnedRoot(tab)) return recalcVisibleTabsInPanel(panelId)
-  if (panel.reactive.sepRows || tab.sep !== undefined) return recalcVisibleTabsInPanel(panelId)
+  if (panel.reactive.sepRows || tab.seps || tab.sepEnd) return recalcVisibleTabsInPanel(panelId)
 
   if (tab.index === panel.endTabIndex) {
     panel.reactive.visibleTabIds.push(tab.id)
@@ -782,8 +782,13 @@ function calcTabsBounds(panel: T.TabsPanel): T.ItemBounds[] {
     const hh = oh >> 1
     const hq = hh >> 1
     // fork: a drop before a tab under a separator row lands above that row
-    const sepEl = tab.el.previousElementSibling as HTMLElement | null
-    const start = sepEl?.classList.contains('TabSep') ? sepEl.offsetTop : ot
+    let start = ot
+    let sepEl = tab.el.previousElementSibling as HTMLElement | null
+    // every head row of the tab: the first one is the outermost
+    while (sepEl?.classList.contains('TabSep') && sepEl.dataset.dndId === String(tab.id)) {
+      start = sepEl.offsetTop
+      sepEl = sepEl.previousElementSibling as HTMLElement | null
+    }
     result.push({
       type: E.ItemBoundsType.Tab,
       id: tab.id,

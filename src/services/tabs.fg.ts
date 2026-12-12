@@ -166,9 +166,8 @@ export function mutateNativeTabToSideberyTab(nativeTab: T.NativeTab): T.Tab {
       branchColor: null,
       color: null,
       isGroup: tab.isGroup,
-      sep: tab.sep ?? null,
-      sepFolded: !!tab.sepFolded,
-      sepEnd: !!tab.sepEnd,
+      seps: tab.seps ? tab.seps.map(h => ({ ...h })) : [],
+      sepEnd: tab.sepEnd ?? 0,
     }
   }
 
@@ -259,6 +258,8 @@ export async function load(src?: LoadSrc): Promise<void> {
   if (Settings.state.colorizeTabsBranches) Tabs.colorizeBranches()
   if (Settings.state.tabsBadge) Tabs.parseBadgeRegexpRules()
   if (Tabs.badgeRulesEnabled) Tabs.updateBadges()
+  // fork: separators saved by 5.7.0.913 get their kind
+  Tabs.settleAllKinds()
 
   ready = true
 
@@ -526,11 +527,13 @@ function restoreTab(
     tab.reactive.folded = tab.folded = !!props.folded
     if (props.customTitle) tab.customTitle = props.customTitle
     if (props.customColor) tab.reactive.customColor = tab.customColor = props.customColor
-    if (props.sep !== undefined) {
-      tab.reactive.sep = tab.sep = props.sep
-      tab.reactive.sepFolded = tab.sepFolded = !!props.sepFolded
+    // fork: separators and containers, also as 5.7.0.913 saved them
+    const marks = Tabs.readMarks(props)
+    if (marks.seps) {
+      tab.seps = marks.seps
+      tab.reactive.seps = marks.seps.map(h => ({ ...h }))
     }
-    if (props.sepEnd) tab.reactive.sepEnd = tab.sepEnd = true
+    if (marks.sepEnd) tab.reactive.sepEnd = tab.sepEnd = marks.sepEnd
   } else {
     Logs.warn(`Tabs.restoreTab: no props for: "${tab.id} i${tab.index} url${tab.url}"`)
   }
@@ -757,9 +760,7 @@ export function cacheTabsData(delay = 300): void {
       if (tab.cookieStoreId !== D.CONTAINER_ID) info.ctx = tab.cookieStoreId
       if (tab.customTitle) info.customTitle = tab.customTitle
       if (tab.customColor) info.customColor = tab.customColor
-      if (tab.sep !== undefined) info.sep = tab.sep
-      if (tab.sepFolded) info.sepFolded = true
-      if (tab.sepEnd) info.sepEnd = true
+      Tabs.copyMarks(tab, info)
       data.push(info)
     }
 
@@ -818,9 +819,7 @@ function _saveTabData(tabId: ID, forced?: boolean): void {
       data.panelId === tab.panelId &&
       data.customColor === tab.customColor &&
       data.customTitle === tab.customTitle &&
-      data.sep === tab.sep &&
-      !!data.sepFolded === !!tab.sepFolded &&
-      !!data.sepEnd === !!tab.sepEnd
+      Tabs.sameMarks(tab, data)
     ) {
       return
     }
@@ -845,9 +844,9 @@ function _saveTabData(tabId: ID, forced?: boolean): void {
   else data.customTitle = undefined
   if (tab.customColor) data.customColor = tab.customColor
   else data.customColor = undefined
-  data.sep = tab.sep
-  data.sepFolded = tab.sepFolded || undefined
-  data.sepEnd = tab.sepEnd || undefined
+  data.sep = data.sepFolded = undefined
+  data.seps = tab.seps?.map(h => ({ ...h }))
+  data.sepEnd = tab.sepEnd
 
   // Logs.info('Tabs.saveTabData: Saving...', tabId, { ...data })
   Door.changed()
@@ -1252,11 +1251,10 @@ export function pinTabs(tabIds: ID[]): void {
 export function unpinTabs(tabIds: ID[]): void {
   Tabs.sortTabIds(tabIds, true)
   // fork: a separator on a tab that leaves the pinned list stays with the rest of its group
-  const leaving = new Set(tabIds)
-  for (const tabId of tabIds) {
-    const tab = Tabs.byId[tabId]
-    if (tab) Tabs.handOverSep(tab, leaving, true)
-  }
+  Tabs.handOverSeps(
+    tabIds.map(id => Tabs.byId[id]).filter(t => !!t),
+    { leaving: new Set(tabIds), leavesScope: true }
+  )
   for (const tabId of tabIds) {
     browser.tabs.update(tabId, { pinned: false }).catch(err => {
       Logs.err('Tabs.unpinTabs: Cannot unpin tab:', err)
@@ -1956,20 +1954,23 @@ export function flattenTabs(tabIds: ID[]): void {
   if (!minLvlTab.parentId) return
 
   let updVisPanelId: ID | undefined = D.NOID
-  for (const tab of tabsToFlatten) {
-    if (tab.pinned) continue
-    tab.reactive.lvl = tab.lvl = minLvlTab.lvl
-    tab.parentId = minLvlTab.parentId
-    if (tab.invisible) {
-      tab.invisible = false
+  // fork: separators and containers stay with the tabs that keep their place
+  Tabs.reparent(tabsToFlatten, () => {
+    for (const tab of tabsToFlatten) {
+      if (tab.pinned) continue
+      tab.reactive.lvl = tab.lvl = minLvlTab.lvl
+      tab.parentId = minLvlTab.parentId
+      if (tab.invisible) {
+        tab.invisible = false
 
-      if (updVisPanelId === D.NOID) updVisPanelId = tab.panelId
-      else if (updVisPanelId && updVisPanelId !== tab.panelId) updVisPanelId = undefined
+        if (updVisPanelId === D.NOID) updVisPanelId = tab.panelId
+        else if (updVisPanelId && updVisPanelId !== tab.panelId) updVisPanelId = undefined
+      }
+      if (tab.parentId === -1) browser.tabs.update(tab.id, { openerTabId: tab.id })
     }
-    if (tab.parentId === -1) browser.tabs.update(tab.id, { openerTabId: tab.id })
-  }
 
-  updateTabsTree(tabsToFlatten[0].index - 1, tabsToFlatten[tabsToFlatten.length - 1].index + 1)
+    updateTabsTree(tabsToFlatten[0].index - 1, tabsToFlatten[tabsToFlatten.length - 1].index + 1)
+  })
 
   if (updVisPanelId !== D.NOID) {
     Sidebar.recalcVisibleTabs(updVisPanelId)
@@ -2601,9 +2602,7 @@ export function getTabInfo(id: ID, setPanelId?: boolean): T.ItemInfo | undefined
   }
   if (tab.customTitle) info.customTitle = tab.customTitle
   if (tab.customColor) info.customColor = tab.customColor
-  if (tab.sep !== undefined) info.sep = tab.sep
-  if (tab.sepFolded) info.sepFolded = true
-  if (tab.sepEnd) info.sepEnd = true
+  Tabs.copyMarks(tab, info)
   if (setPanelId) info.panelId = tab.panelId
 
   return info
@@ -2628,9 +2627,7 @@ export function getTabsInfo(ids: ID[], setPanelId?: boolean): T.ItemInfo[] {
       if (tab.folded) info.folded = true
       if (tab.customTitle) info.customTitle = tab.customTitle
       if (tab.customColor) info.customColor = tab.customColor
-      if (tab.sep !== undefined) info.sep = tab.sep
-      if (tab.sepFolded) info.sepFolded = true
-      if (tab.sepEnd) info.sepEnd = true
+      Tabs.copyMarks(tab, info)
       if (setPanelId) info.panelId = tab.panelId
       items.push(info)
 

@@ -21,6 +21,8 @@ interface DoorMessage {
   sep?: unknown
   sepFolded?: unknown
   sepEnd?: unknown
+  seps?: unknown
+  sepEnds?: unknown
 }
 
 type ExternalListener = (
@@ -56,10 +58,30 @@ function tree() {
     folded: t.folded,
     color: t.customColor ?? null,
     title: t.customTitle ?? null,
-    sep: t.sep ?? null,
-    sepFolded: !!t.sepFolded,
+    seps: (t.seps ?? []).map(h => ({ ...h, folded: !!h.folded })),
+    sepEnds: t.sepEnd ?? 0,
+    // the form of door v4: the outermost head, and whether a container ends here
+    sep: t.seps?.[0]?.name ?? null,
+    sepFolded: !!t.seps?.[0]?.folded,
     sepEnd: !!t.sepEnd,
   }))
+}
+
+/** A list of heads from another extension, or undefined when it is not one */
+function headsFrom(v: unknown): T.SepHead[] | undefined {
+  if (v === null) return []
+  if (!Array.isArray(v) || v.length > Tabs.SEP_DEPTH_MAX) return
+  const heads: T.SepHead[] = []
+  for (const h of v as { name?: unknown; folded?: unknown; box?: unknown }[]) {
+    if (!h || typeof h.name !== 'string' || h.name.length > Tabs.SEP_NAME_MAX) return
+    if (h.folded !== undefined && typeof h.folded !== 'boolean') return
+    if (h.box !== undefined && typeof h.box !== 'boolean') return
+    const head: T.SepHead = { name: h.name }
+    if (h.folded) head.folded = true
+    if (h.box !== undefined) head.box = h.box
+    heads.push(head)
+  }
+  return heads
 }
 
 // Put the listed tabs in this order under these parents. A tab not listed keeps its parent and
@@ -136,7 +158,8 @@ async function arrange(raw: unknown): Promise<boolean> {
 }
 
 function set(msg: DoorMessage, tab: T.Tab): boolean {
-  const { color, title, sep, sepFolded, sepEnd } = msg
+  const { color, title, sep, sepFolded, sepEnd, sepEnds } = msg
+  const heads = msg.seps === undefined ? undefined : headsFrom(msg.seps)
   const badColor =
     color !== undefined &&
     color !== null &&
@@ -148,14 +171,25 @@ function set(msg: DoorMessage, tab: T.Tab): boolean {
       sep !== null &&
       !(typeof sep === 'string' && sep.length <= Tabs.SEP_NAME_MAX)) ||
     (sepFolded !== undefined && typeof sepFolded !== 'boolean') ||
-    (sepEnd !== undefined && typeof sepEnd !== 'boolean')
+    (sepEnd !== undefined && sepEnd !== null && typeof sepEnd !== 'boolean') ||
+    (msg.seps !== undefined && !heads) ||
+    (sepEnds !== undefined && !(isId(sepEnds) && sepEnds >= 0 && sepEnds <= Tabs.SEP_DEPTH_MAX))
   if (badColor || badTitle || badSep) return false
   // a missing field leaves what is there
-  if (sep !== undefined || sepFolded !== undefined) {
-    const name = sep === undefined ? tab.sep : ((sep as string | null) ?? undefined)
-    Tabs.setSep(tab, name, sepFolded === undefined ? !!tab.sepFolded : (sepFolded as boolean))
+  if (heads) Tabs.setSeps(tab, heads)
+  else if (sep !== undefined || sepFolded !== undefined) {
+    // door v4: the one separator of a tab is its outermost head
+    const rest = tab.seps?.slice(1) ?? []
+    const was = tab.seps?.[0]
+    if (sep === null) Tabs.setSeps(tab, undefined)
+    else if (sep !== undefined || was) {
+      const head: T.SepHead = { ...was, name: (sep as string | undefined) ?? was?.name ?? '' }
+      if (sepFolded !== undefined) head.folded = (sepFolded as boolean) || undefined
+      Tabs.setSeps(tab, [head, ...rest])
+    }
   }
-  if (sepEnd !== undefined) Tabs.setSepEnd(tab, sepEnd as boolean)
+  if (sepEnds !== undefined) Tabs.setSepEnd(tab, sepEnds as number)
+  else if (sepEnd !== undefined && !!sepEnd !== !!tab.sepEnd) Tabs.setSepEnd(tab, sepEnd ? 1 : 0)
   if (color !== undefined && (color ?? undefined) !== tab.customColor) {
     Tabs.setCustomColor([tab.id], (color as string | null) ?? 'toolbar')
   }

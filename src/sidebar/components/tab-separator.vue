@@ -1,20 +1,24 @@
 <template lang="pug">
 //- fork: a named separator row; it folds its group. As a container's head it is the top of a box
 .TabSep(
-  :data-folded="tab.reactive.sepFolded"
+  :data-folded="!!folded"
   :data-box="!!box"
-  :title="tab.reactive.sep || ''"
-  :style="{ '--sep-x': x ?? 0 }"
+  :title="name || ''"
+  :style="{ '--sep-x': x ?? 0, '--box-in': Math.max(0, (boxes?.length ?? 0) - 1), '--box-ends': Math.max(0, (ends ?? 0) - 1) }"
   @mousedown="onMouseDown"
   @mouseup="onMouseUp"
   @contextmenu.stop.prevent="onCtxMenu"
   @dblclick.stop.prevent)
-  .sep-box(v-for="(b, i) in boxes" :key="i" :data-pos="b.pos" :style="{ '--box-x': b.x }")
+  .sep-box(
+    v-for="(b, k) in boxes"
+    :key="k"
+    :data-pos="b.pos"
+    :style="{ '--box-x': b.x, '--box-o': b.o, '--box-d': b.d }")
   svg.sep-exp: use(href="#icon_expand")
   input.sep-input(
     v-if="editing"
     ref="inputEl"
-    :value="tab.sep"
+    :value="name"
     :maxlength="Tabs.SEP_NAME_MAX"
     :placeholder="box ? translate('menu.box.rename') : ''"
     autocomplete="off"
@@ -24,30 +28,37 @@
     @mouseup.stop
     @blur="commit(true)"
     @keydown.stop="onKeyDown")
-  .sep-name(v-else-if="tab.reactive.sep") {{tab.reactive.sep}}
+  .sep-name(v-else-if="name") {{name}}
   .sep-line(v-if="!box")
   .sep-space(v-else)
-  .sep-count(v-if="tab.reactive.sepFolded && count") {{count}}
+  .sep-count(v-if="folded && count") {{count}}
 </template>
 
 <script lang="ts" setup>
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
-import type { Tab } from 'src/types'
 import { translate } from 'src/dict'
 import * as Tabs from 'src/services/tabs.fg'
 import * as Menu from 'src/services/menu.fg'
-import { NOID } from 'src/defaults'
+import * as Selection from 'src/services/selection.fg'
+import { Tab } from 'src/types'
 
+// The row keeps its place while its head goes from tab to tab: tabId and i can change
 const props = defineProps<{
   tabId: ID
+  /** which of the tab's heads this row is */
+  i: number
+  /** the row's key: the same while its head lives */
+  rowKey?: string
+  name?: string
+  folded?: boolean
   count?: number
   box?: boolean
   x?: number
-  boxes?: { x: number; pos: string }[]
+  boxes?: Tabs.SepBox[]
+  ends?: number
 }>()
-const tab = Tabs.byId[props.tabId] as Tab
 const inputEl = useTemplateRef('inputEl')
-const editing = computed(() => Tabs.sepEdit.id === tab.id)
+const editing = computed(() => !!props.rowKey && Tabs.sepEdit.key === props.rowKey)
 let pressed = false
 
 watch(
@@ -66,7 +77,8 @@ watch(
 function onMouseDown(e: MouseEvent): void {
   if (e.button === 1) return
   e.stopPropagation()
-  pressed = e.button === 0
+  // a press that ends the edit of the name does not fold
+  pressed = e.button === 0 && !editing.value
 }
 
 function onMouseUp(e: MouseEvent): void {
@@ -74,22 +86,38 @@ function onMouseUp(e: MouseEvent): void {
   e.stopPropagation()
   if (e.button !== 0 || !pressed || editing.value) return
   pressed = false
-  Tabs.foldSep(tab, !tab.sepFolded)
+  const tab = Tabs.byId[props.tabId]
+  if (tab) Tabs.foldSep(tab, props.i, !props.folded)
 }
 
 function onCtxMenu(e: MouseEvent): void {
-  const box = props.box
+  const tab = Tabs.byId[props.tabId]
+  if (!tab) return
+  const { box, i, rowKey } = props
+  // its head may be on another tab by the time an entry is chosen
+  const now = (act: (tab: Tab, i: number) => void) => () => {
+    const t = Tabs.byId[props.tabId]
+    if (t && props.rowKey === rowKey) act(t, props.i)
+  }
+  // the entries are for this row, not for selected tabs
+  Selection.resetSelection()
   Menu.openOptions(
     [
       {
         label: translate(box ? 'menu.box.rename' : 'menu.sep.rename'),
         icon: 'icon_edit',
-        onClick: () => (Tabs.sepEdit.id = tab.id),
+        onClick: now(Tabs.editSep),
+      },
+      {
+        label: translate('menu.tab.sep_add'),
+        icon: 'icon_edit',
+        inactive: !Tabs.canAddSep(tab, i),
+        onClick: now(Tabs.addSep),
       },
       {
         label: translate(box ? 'menu.box.remove' : 'menu.sep.remove'),
         icon: 'icon_remove',
-        onClick: () => Tabs.removeSep(tab),
+        onClick: now(Tabs.removeSep),
       },
     ],
     e.clientX,
@@ -98,9 +126,10 @@ function onCtxMenu(e: MouseEvent): void {
 }
 
 function commit(save: boolean): void {
-  if (Tabs.sepEdit.id !== tab.id) return
-  Tabs.sepEdit.id = NOID
-  if (save && inputEl.value) Tabs.setSep(tab, inputEl.value.value.trim(), tab.sepFolded)
+  if (!editing.value) return
+  Tabs.sepEdit.key = ''
+  const tab = Tabs.byId[props.tabId]
+  if (save && tab && inputEl.value) Tabs.renameSep(tab, props.i, inputEl.value.value.trim())
 }
 
 function onKeyDown(e: KeyboardEvent): void {

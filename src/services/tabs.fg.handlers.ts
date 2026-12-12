@@ -534,10 +534,10 @@ async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
   if (reopenedTabInfo?.customColor) {
     tab.reactive.customColor = tab.customColor = reopenedTabInfo.customColor
   }
-  if (reopenedTabInfo?.sep !== undefined || reopenedTabInfo?.sepEnd) {
-    const { id, sep, sepFolded, sepEnd } = reopenedTabInfo
+  if (reopenedTabInfo?.seps || reopenedTabInfo?.sepEnd) {
+    const was = reopenedTabInfo
     // fork: once the tab is in the list
-    queueMicrotask(() => Tabs.reclaimSep(tab, id, sep, sepFolded, sepEnd))
+    queueMicrotask(() => Tabs.reclaimSep(tab, was.id, was))
   }
 
   // Check if tab should be reopened in different container
@@ -1015,8 +1015,15 @@ function onTabUpdated(tabId: ID, change: browser.tabs.ChangeInfo, nativeTab: Nat
 
   const pinned = change.pinned !== undefined && !tab.pinned && change.pinned
   const unpinned = change.pinned !== undefined && tab.pinned && !change.pinned
-  // fork: an unpin made elsewhere (browser menu, another extension) leaves the separator to the group
-  if (unpinned && !tab.unpinning) Tabs.handOverSep(tab, undefined, true)
+  // fork: a pin, or an unpin made elsewhere (browser menu, another extension), leaves the tab's
+  // separators and end marks to its groups
+  if (pinned || (unpinned && !tab.unpinning)) {
+    // the browser moved it to the pinned tabs a moment ago, which took it out of its groups:
+    // what it still holds are groups that went whole, and they end here
+    const moved = tab.moveTime !== undefined && tab.moveTime + 1000 > Date.now()
+    if (pinned && moved) Tabs.setMarks(tab, undefined, 0)
+    else Tabs.handOverSep(tab, { leavesScope: true })
+  }
 
   // Update tab object
   Object.assign(tab, change)
@@ -1310,10 +1317,8 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
       panelId: tab.panelId,
       customTitle: tab.customTitle,
       customColor: tab.customColor,
-      sep: tab.sep,
-      sepFolded: tab.sepFolded,
-      sepEnd: tab.sepEnd,
     }
+    Tabs.closedMarks(tab, removedTabInfo)
     Tabs.removedTabs.unshift(removedTabInfo)
     if (Tabs.removedTabs.length > 64) {
       Tabs.setRemovedTabs(Tabs.removedTabs.slice(0, 50))
@@ -1324,9 +1329,6 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
   if (removedExternally && !detached) {
     Tabs.rememberRemoved([tab])
   }
-
-  // fork: its separator stays with the rest of its group
-  Tabs.handOverSep(tab, undefined, true)
 
   // Cancel confirmation for previous close event
   if (Popups.reactive.confirm) {
@@ -1341,6 +1343,25 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
     Settings.state.autoGroupOnClose &&
     !Settings.state.autoGroupOnCloseMouseOnly &&
     (tab.lvl === 0 || !Settings.state.autoGroupOnClose0Lvl)
+
+  // fork: its separators and end marks stay with the rest of its groups. Children that close
+  // with it hand theirs on first; children that take its place take its marks.
+  let heirs: Tab[] | undefined
+  if (hasChildren && !detached) {
+    const branch = pinnedDescendants ?? Tabs.getBranch(tab, false)
+    Tabs.handOverClosing(branch.filter(t => t.removing))
+    // children that close only after a question keep their marks until the answer
+    const rmKids =
+      !tab.reopening &&
+      !Search.active &&
+      (Settings.rmChildTabsAll || (Settings.rmChildTabsFolded && tab.folded))
+    if (!tab.pinned && !tab.reopening && !rmKids) {
+      const kids = branch.filter(t => t.parentId === tab.id && !t.removing)
+      const onlyFirst = !autoGroup && Settings.state.treeRmOutdent === 'first_child'
+      heirs = onlyFirst ? kids.slice(0, 1) : kids
+    }
+  }
+  Tabs.handOverSep(tab, { leavesScope: true, closing: true, heirs })
 
   // Handle child tabs
   let fullVisTabsRecalcNeeded = false
@@ -1634,6 +1655,7 @@ function onTabMoved(id: ID, info: browser.tabs.MoveInfo): void {
   const toTab = Tabs.list[info.toIndex]
   const movedTab = Tabs.list[info.fromIndex]
   let detachedFoldedBranch = false
+  let branchGoes: ID[] | undefined
   if (movedTab && movedTab.id === id) {
     movedParentBranches.delete(id)
     // Detach children before moving an unpinned parent away so updateTabsTree cannot adopt intervening tabs
@@ -1644,6 +1666,7 @@ function onTabMoved(id: ID, info: browser.tabs.MoveInfo): void {
       info.fromIndex !== info.toIndex
     ) {
       const childIds: ID[] = []
+      branchGoes = undefined
       for (let i = info.fromIndex + 1; i < Tabs.list.length; i++) {
         const child = Tabs.list[i]
         if (child.lvl <= movedTab.lvl) break
@@ -1665,11 +1688,19 @@ function onTabMoved(id: ID, info: browser.tabs.MoveInfo): void {
               break
             }
           }
-          if (atPinnedBoundary) rememberMovedParentBranch(id, childIds, movedTab.folded)
+          if (atPinnedBoundary) {
+            rememberMovedParentBranch(id, childIds, movedTab.folded)
+            branchGoes = childIds
+          }
         }
       }
     }
-    Tabs.noteSepMove(movedTab)
+    // fork: a move made elsewhere takes the tab out of its groups; it joins those where it lands.
+    // The children of a tab on its way to the pinned tabs go with it.
+    if (info.fromIndex !== info.toIndex) {
+      const leaving = branchGoes && new Set([id, ...branchGoes])
+      Tabs.handOverSeps([movedTab], leaving ? { leaving } : undefined)
+    }
     Tabs.list.splice(info.fromIndex, 1)
   } else {
     Logs.err(`Tabs.onTabMoved: #${id} ${info.fromIndex} > ${info.toIndex}: Not found by index`)

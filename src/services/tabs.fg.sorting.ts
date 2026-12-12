@@ -216,6 +216,13 @@ function getSortingChunks(ids: ID[]): ID[][] {
 
 async function sortTabsInChunks(sortingGroups: ID[][], sortFn: (a: ID, b: ID) => number) {
   let tabProbe: Tab | undefined
+  // fork: a separator or container keeps the tabs that are still together after the sort
+  const sorted: Tab[] = []
+  for (const id of sortingGroups.flat()) {
+    const tab = Tabs.byId[id]
+    if (tab) sorted.push(tab)
+  }
+  const sepGroups = Tabs.snapGroups(sorted)
 
   for (const group of sortingGroups) {
     if (group.length <= 1) continue
@@ -287,6 +294,7 @@ async function sortTabsInChunks(sortingGroups: ID[][], sortFn: (a: ID, b: ID) =>
   // Update internal state
   Tabs.updateTabsTree()
   Sidebar.recalcTabsPanels()
+  Tabs.reseatGroups(sepGroups)
   if (tabProbe && !tabProbe.pinned) {
     Sidebar.recalcVisibleTabs(tabProbe.panelId)
   }

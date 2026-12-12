@@ -122,15 +122,26 @@ export async function move(
   if (dstTab?.pinned && !dst.pinned) return
   if (!tabs.length) return
 
-  // fork: a tab that leaves its siblings leaves its separator and end mark to the rest of its group
+  // fork: a tab that leaves its siblings leaves its separators and end marks to its groups;
+  // one that moves among them leaves its groups too, and joins the groups where it lands
   const movedIds = new Set(tabsInfo.map(t => t.id))
-  for (const tab of normalTabs) {
-    if (movedIds.has(tab.parentId)) continue
+  const pinsPerPanel = Settings.state.pinnedTabsPosition === 'panel'
+  const sepStays = (tab: T.Tab) => {
     const panelSame = dst.panelId === undefined || dst.panelId === tab.panelId
-    if (dst.pinned || tab.parentId !== dst.parentId || !panelSame) {
-      Tabs.handOverSep(tab, movedIds, true)
-    }
+    if (tab.pinned) return dst.pinned === true && (panelSame || !pinsPerPanel)
+    return !dst.pinned && tab.parentId === dst.parentId && panelSame
   }
+  // a pinned tab with no pinned state asked for only changes its panel, and only when it differs
+  const sepTops = [...pinnedTabs, ...normalTabs].filter(t => {
+    if (movedIds.has(t.parentId)) return false
+    const kept = t.pinned && dst.pinned === undefined && pinsPerPanel
+    return !kept || (dst.panelId !== undefined && dst.panelId !== t.panelId)
+  })
+  Tabs.handOverSeps(
+    sepTops.filter(t => !sepStays(t)),
+    { leaving: movedIds, leavesScope: true }
+  )
+  const sepMove = dst.sepsDone ? undefined : Tabs.beforeMove(sepTops.filter(sepStays), movedIds)
 
   // Switch panelId of pinned tabs and exclude them from general list
   if (
@@ -157,9 +168,6 @@ export async function move(
 
   // Unpin
   else if (pinnedTabs.length && !dst.pinned) {
-    // fork: separators stay with the rest of their groups
-    const leaving = new Set(pinnedTabs.map(t => t.id))
-    for (const tab of pinnedTabs) Tabs.handOverSep(tab, leaving, true)
     for (const tab of pinnedTabs) {
       tab.reactive.pinned = tab.pinned = false
     }
@@ -292,6 +300,8 @@ export async function move(
   Tabs.updateTabsIndexes()
   Tabs.updateTabsTree()
   Sidebar.recalcTabsPanels()
+  // fork: tabs at the edge of a group they were in stay in it
+  Tabs.afterMove(sepMove)
   // fork: a tab pinned or moved into a folded group opens it
   if (tabs[0]) Tabs.showSepGroupOf(tabs[0])
   if (srcPanelId) Sidebar.recalcVisibleTabs(srcPanelId)
@@ -636,6 +646,10 @@ export function detachTabs(tabIds: ID[]): DetachedTabsInfo | undefined {
 
   const probeTab = Tabs.byId[tabIds[0]]
   if (!probeTab) return
+
+  // fork: a group that keeps tabs here keeps its marks; one that goes whole takes them along
+  const going = tabIds.map(id => Tabs.byId[id]).filter((t): t is T.Tab => !!t)
+  Tabs.handOverSeps(going, { leaving: new Set(tabIds) })
 
   const detachedTabs: T.Tab[] = []
   const panel = Sidebar.panelsById[probeTab.panelId]

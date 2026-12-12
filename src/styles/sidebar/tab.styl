@@ -60,8 +60,11 @@
 
   position: relative
   contain: layout style
-  width: calc(100% - var(--tabs-margin) * 2)
-  margin: 0 var(--tabs-margin)
+  // fork: a row inside nested containers stands in by 4px for each one around the innermost;
+  // containers that end on it end one under the other, 3px apart
+  --box-pad: calc(var(--box-in, 0) * 4px)
+  width: calc(100% - var(--tabs-margin) * 2 - var(--box-pad) * 2)
+  margin: 0 calc(var(--tabs-margin) + var(--box-pad)) calc(var(--box-ends, 0) * 3px)
   padding-bottom: var(--tabs-margin)
   z-index: 10
   transition: transform var(--d-norm), opacity var(--d-fast), padding var(--d-fast), pointer-events var(--d-fast) linear allow-discrete

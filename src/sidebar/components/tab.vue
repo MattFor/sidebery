@@ -21,6 +21,7 @@
   :data-colorized="!!tabColor"
   :data-unread="tab.reactive.unread"
   :data-edit="tab.reactive.customTitleEdit"
+  :style="boxes?.length ? { '--box-in': boxes.length - 1, '--box-ends': Math.max(0, (ends ?? 0) - 1) } : undefined"
   :title="tab.reactive.tooltip"
   :draggable="!tab.reactive.customTitleEdit"
   @dragstart="onDragStart"
@@ -32,7 +33,11 @@
   @dblclick.prevent.stop="onDoubleClick")
   .dnd-layer(v-once data-dnd-type="tab" :data-dnd-id="tab.id")
   //- fork: the containers this row lies in
-  .sep-box(v-for="(b, i) in boxes" :key="i" :data-pos="b.pos" :style="{ '--box-x': b.x }")
+  .sep-box(
+    v-for="(b, i) in boxes"
+    :key="i"
+    :data-pos="b.pos"
+    :style="{ '--box-x': b.x, '--box-o': b.o, '--box-d': b.d }")
   .body
     .color-layer(v-if="tabColor" :style="{ '--tab-color': tabColor }")
     .flash-fx(ref="flashFxEl")
@@ -118,7 +123,7 @@ import * as Utils from 'src/utils'
 import * as Logs from 'src/services/logs'
 import * as Preview from 'src/services/tabs.fg.preview'
 
-const props = defineProps<{ tabId: ID; sticky?: boolean; boxes?: { x: number; pos: string }[] }>()
+const props = defineProps<{ tabId: ID; sticky?: boolean; boxes?: Tabs.SepBox[]; ends?: number }>()
 const tab = Tabs.byId[props.tabId] as Tab
 const iconOnly =
   tab.pinned &&
@@ -296,8 +301,9 @@ function onMouseDown(e: MouseEvent): void {
           // Only if both active and current tab have the same
           // pinned state, since sidebery doesn't support (yet)
           // mixed selections.
+          // fork: and both are drawn in the same list, the pinned bar or the panel
           const actTab = Tabs.byId[Tabs.activeId]
-          if (actTab && actTab.pinned === tab.pinned) {
+          if (actTab && actTab.pinned === tab.pinned && Tabs.inBar(actTab) === Tabs.inBar(tab)) {
             Selection.selectTab(Tabs.activeId)
           }
         }
@@ -309,7 +315,9 @@ function onMouseDown(e: MouseEvent): void {
 
     if (e.shiftKey) {
       if (Settings.state.shiftSelAct && !Selection.isSet()) {
-        Selection.selectTab(Tabs.activeId)
+        // fork: a range starts at the active tab only when both are drawn in the same list
+        const actTab = Tabs.byId[Tabs.activeId]
+        if (actTab && Tabs.inBar(actTab) === Tabs.inBar(tab)) Selection.selectTab(Tabs.activeId)
       }
       if (!Selection.isSet()) Selection.selectTab(tab.id)
       else if (tab) Selection.selectTabsRange(tab)
@@ -518,6 +526,7 @@ function onMouseUp(e: MouseEvent): void {
     if (closeLock) return
     if (Menu.isBlocked()) return
     if (!Selection.isSet() && !Settings.state.ctxMenuNative) select()
+    Tabs.menuRow.id = tab.id
     if (!Settings.state.ctxMenuNative) Menu.open(MenuType.Tabs, e.clientX, e.clientY)
   }
 }
@@ -550,6 +559,7 @@ function onCtxMenu(e: MouseEvent): void {
 
   if (!Selection.isSet()) select()
 
+  Tabs.menuRow.id = tab.id
   Menu.open(MenuType.Tabs)
 
   Mouse.stopLongClick()

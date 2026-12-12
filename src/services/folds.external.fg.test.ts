@@ -170,6 +170,8 @@ describe('The door for other extensions', () => {
       folded: false,
       color: 'red',
       title: 'Docs',
+      seps: [],
+      sepEnds: 0,
       sep: null,
       sepFolded: false,
       sepEnd: false,

@@ -501,20 +501,35 @@ describe('Dropping tabs onto pinned tabs', () => {
       // Pinned 1 2 3 4 5; the container holds 2 and 3; 6 7 8 in 1's section; 9 in the panel
       const BOX = [
         { id: 1, pinned: true },
-        { id: 2, pinned: true, sep: 'Box' },
-        { id: 3, pinned: true, sepEnd: true },
+        { id: 2, pinned: true, seps: [{ name: 'Box', box: true }] },
+        { id: 3, pinned: true, sepEnd: 1 },
         { id: 4, pinned: true },
         { id: 5, pinned: true },
         { id: 6, parentId: 1 },
-        { id: 7, parentId: 1, sep: 'In' },
-        { id: 8, parentId: 1, sepEnd: true },
+        { id: 7, parentId: 1, seps: [{ name: 'In', box: true }] },
+        { id: 8, parentId: 1, sepEnd: 1 },
         { id: 9 },
       ]
+      // Every mark: `<` a head, `>` an end
       const marks = () =>
         Tabs.list
-          .filter(t => t.sep !== undefined || t.sepEnd)
-          .map(t => `${t.id}${t.sep !== undefined ? '<' + t.sep : ''}${t.sepEnd ? '>' : ''}`)
-      const drop = async (id: ID, e: DragEvent) => {
+          .filter(t => t.seps || t.sepEnd)
+          .map(t => {
+            const heads = (t.seps ?? []).map(h => '<' + h.name).join('')
+            return `${t.id}${heads}${'>'.repeat(t.sepEnd ?? 0)}`
+          })
+      // The event over a separator row of the bar: the row of a tab's head `at`
+      const overSepRow = (tabId: ID, at = 0) => {
+        const row = document.createElement('div')
+        row.setAttribute('data-dnd-type', 'separator')
+        row.setAttribute('data-dnd-id', String(tabId))
+        row.setAttribute('data-dnd-sep', String(at))
+        const bar = document.createElement('div')
+        bar.className = 'PinnedTabsBar'
+        bar.append(row)
+        return { ...NO_KEYS, target: row, clientX: 1, clientY: 1 } as unknown as DragEvent
+      }
+      const drop = async (id: ID | ID[], e: DragEvent) => {
         dragTab(id)
         DnD.onDragEnter(e)
         DnD.onDragMove(e)
@@ -566,16 +581,148 @@ describe('Dropping tabs onto pinned tabs', () => {
 
       test("a drop on a section's separator row puts the tab first in its container", async () => {
         const { panel } = setup(position, BOX)
-        const row = document.createElement('div')
-        row.setAttribute('data-dnd-type', 'separator')
-        row.setAttribute('data-dnd-id', '7')
-        const bar = document.createElement('div')
-        bar.className = 'PinnedTabsBar'
-        bar.append(row)
-        await drop(9, { ...NO_KEYS, target: row, clientX: 1, clientY: 1 } as unknown as DragEvent)
+        await drop(9, overSepRow(7))
         expect(Tabs.byId[9]?.pinned).toBe(false)
         expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [6, 9, 7, 8] })
         expect(marks()).toStrictEqual(['2<Box', '3>', '9<In', '8>'])
+      })
+
+      test('a drop on the row of a folded group opens it', async () => {
+        setup(position, [
+          { id: 1, pinned: true },
+          { id: 2, pinned: true, seps: [{ name: 'Dev', box: false, folded: true }] },
+          { id: 3, pinned: true },
+          { id: 4, pinned: true, seps: [{ name: 'Box', box: true, folded: true }], sepEnd: 1 },
+          { id: 5 },
+        ])
+        await drop(1, overSepRow(2))
+        expect(Tabs.byId[1]?.seps).toStrictEqual([{ name: 'Dev', box: false }])
+        // the folded container below stays folded
+        expect(Tabs.byId[4]?.seps?.[0].folded).toBe(true)
+        await drop(5, overSepRow(4))
+        expect(Tabs.byId[5]?.seps).toStrictEqual([{ name: 'Box', box: true }])
+      })
+
+      // Pinned 1 2 3 4 5: Box holds 2 and 3, Low holds 5
+      const TWO = [
+        { id: 1, pinned: true },
+        { id: 2, pinned: true, seps: [{ name: 'Box', box: true }] },
+        { id: 3, pinned: true, sepEnd: 1 },
+        { id: 4, pinned: true },
+        { id: 5, pinned: true, seps: [{ name: 'Low', box: true }], sepEnd: 1 },
+        { id: 6 },
+      ]
+
+      test("a whole container dropped on another one's separator row goes into it", async () => {
+        setup(position, TWO)
+        await drop([2, 3], overSepRow(5))
+        expect(Tabs.list.filter(t => t.pinned).map(t => t.id)).toStrictEqual([1, 4, 2, 3, 5])
+        // Box keeps its name and its tabs, first in Low
+        expect(marks()).toStrictEqual(['2<Low<Box', '3>', '5>'])
+      })
+
+      test("a whole container dropped at another one's bottom edge goes into it", async () => {
+        setup(position, TWO)
+        await drop([2, 3], overTab(5, 0.9, true))
+        expect(Tabs.list.filter(t => t.pinned).map(t => t.id)).toStrictEqual([1, 4, 5, 2, 3])
+        expect(marks()).toStrictEqual(['5<Low', '2<Box', '3>>'])
+      })
+
+      test('a whole container dropped among the tabs outside keeps its marks', async () => {
+        setup(position, TWO)
+        await drop([2, 3], overTab(1, 0.1, true))
+        expect(Tabs.list.filter(t => t.pinned).map(t => t.id)).toStrictEqual([2, 3, 1, 4, 5])
+        expect(marks()).toStrictEqual(['2<Box', '3>', '5<Low>'])
+      })
+
+      test('a whole container unpinned leaves no mark behind', async () => {
+        setup(position, TWO)
+        // onto the middle of 4: its section
+        await drop([2, 3], overTab(4, 0.5, true))
+        expect([2, 3].map(id => Tabs.byId[id]?.pinned)).toStrictEqual([false, false])
+        expect(marks()).toStrictEqual(['5<Low>'])
+      })
+
+      test('the row of an inner head puts the tab in the inner container only', async () => {
+        setup(position, [
+          { id: 1, pinned: true },
+          {
+            id: 2,
+            pinned: true,
+            seps: [
+              { name: 'Out', box: true },
+              { name: 'In', box: true },
+            ],
+          },
+          { id: 3, pinned: true, sepEnd: 2 },
+          { id: 4, pinned: true },
+          { id: 5 },
+        ])
+        // on the row of In: first in In, and so in Out
+        await drop(4, overSepRow(2, 1))
+        expect(Tabs.list.filter(t => t.pinned).map(t => t.id)).toStrictEqual([1, 4, 2, 3])
+        expect(marks()).toStrictEqual(['4<Out<In', '3>>'])
+        // on the row of Out: first in Out, above In
+        await drop(1, overSepRow(4, 0))
+        expect(Tabs.list.filter(t => t.pinned).map(t => t.id)).toStrictEqual([1, 4, 2, 3])
+        expect(marks()).toStrictEqual(['1<Out', '4<In', '3>>'])
+      })
+
+      // 1's section: 6 with its child 7, then 8; the container holds 6 and 8
+      const NEST = [
+        { id: 1, pinned: true },
+        { id: 2, pinned: true },
+        { id: 3 },
+        { id: 6, parentId: 1, seps: [{ name: 'In', box: true }] },
+        { id: 7, parentId: 6 },
+        { id: 8, parentId: 1, sepEnd: 1 },
+      ]
+
+      test('a head with a branch dropped right below itself stays the head', async () => {
+        setup(position, NEST)
+        await drop([6, 7], overBarRow(8, 0.1))
+        expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 3, 6, 7, 8])
+        expect(marks()).toStrictEqual(['6<In', '8>'])
+      })
+
+      test('tabs dragged with the head and dropped right below it stay in its container', async () => {
+        setup(position, TWO)
+        // 2 heads Box; 1, above it, comes with it to the place right below 2
+        await drop([1, 2], overTab(3, 0.1, true))
+        expect(Tabs.list.filter(t => t.pinned).map(t => t.id)).toStrictEqual([1, 2, 3, 4, 5])
+        expect(marks()).toStrictEqual(['1<Box', '3>', '5<Low>'])
+      })
+
+      // Pinned 1 2 3 4 5: Box holds 2, 3 and 4
+      const RUN = [
+        { id: 1, pinned: true },
+        { id: 2, pinned: true, seps: [{ name: 'Box', box: true }] },
+        { id: 3, pinned: true },
+        { id: 4, pinned: true, sepEnd: 1 },
+        { id: 5, pinned: true },
+        { id: 6 },
+      ]
+
+      test('the end tab and the tab above it, dropped on their own place, keep the end', async () => {
+        setup(position, RUN)
+        await drop([3, 4], overTab(3, 0.1, true))
+        expect(Tabs.list.filter(t => t.pinned).map(t => t.id)).toStrictEqual([1, 2, 3, 4, 5])
+        expect(marks()).toStrictEqual(['2<Box', '4>'])
+      })
+
+      test('the head tab and the tab below it, dropped on their own place, keep the head', async () => {
+        setup(position, RUN)
+        await drop([2, 3], overTab(4, 0.1, true))
+        expect(Tabs.list.filter(t => t.pinned).map(t => t.id)).toStrictEqual([1, 2, 3, 4, 5])
+        expect(marks()).toStrictEqual(['2<Box', '4>'])
+      })
+
+      test('tabs dragged with the end tab and dropped right above it stay in its container', async () => {
+        setup(position, TWO)
+        // 3 ends Box; 4, below it, comes with it to the place right above 3
+        await drop([3, 4], overTab(3, 0.1, true))
+        expect(Tabs.list.filter(t => t.pinned).map(t => t.id)).toStrictEqual([1, 2, 3, 4, 5])
+        expect(marks()).toStrictEqual(['2<Box', '4>', '5<Low>'])
       })
     })
 

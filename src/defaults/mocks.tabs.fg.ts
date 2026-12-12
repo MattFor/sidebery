@@ -1,4 +1,4 @@
-import { ReactiveTabProps, Tab, TabSessionData } from 'src/types'
+import { ReactiveTabProps, SepHead, Tab, TabSessionData } from 'src/types'
 import { TabStatus } from 'src/enums'
 import * as Tabs from 'src/services/tabs.fg'
 import { NOID } from 'src/defaults'
@@ -34,9 +34,8 @@ export class MTab implements Tab {
   reopenOnFirstRequestInContainer?: string | undefined
   customTitle?: string | undefined
   customColor?: string | undefined
-  sep?: string | undefined
-  sepFolded?: boolean | undefined
-  sepEnd?: boolean | undefined
+  seps?: SepHead[] | undefined
+  sepEnd?: number | undefined
   moving?: boolean | undefined
   previewImg?: string | undefined
   removing?: boolean | undefined
@@ -71,9 +70,8 @@ export class MTab implements Tab {
     branchColor: null,
     customColor: null,
     isGroup: false,
-    sep: null,
-    sepFolded: false,
-    sepEnd: false,
+    seps: [],
+    sepEnd: 0,
   }
   sessionData?: TabSessionData | undefined
   titleEl?: HTMLElement | undefined
@@ -127,6 +125,8 @@ export class MTab implements Tab {
         if (k === 'reactive') continue
         if (ptab[k]) (this[k] as any) = ptab[k]
       }
+      if (this.seps) this.reactive.seps = this.seps.map(h => ({ ...h }))
+      if (this.sepEnd) this.reactive.sepEnd = this.sepEnd
     }
     if (ptab?.reactive) {
       for (const k of Object.keys(ptab.reactive) as (keyof ReactiveTabProps)[]) {

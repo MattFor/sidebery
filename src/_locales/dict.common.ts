@@ -1986,6 +1986,9 @@ export const commonTranslations: Translations = {
   'menu.tab.sep_box': {
     en: 'Put in a container',
   },
+  'menu.tab.sep_out': {
+    en: 'Take out of container',
+  },
   'menu.sep.rename': {
     en: 'Rename separator',
   },

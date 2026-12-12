@@ -182,6 +182,8 @@ export interface SrcPlaceInfo {
 }
 
 export interface DstPlaceInfo {
+  /** fork: the caller has seen to the separators and containers of the moved tabs */
+  sepsDone?: boolean
   panelId?: ID
   parentId?: ID
   index?: number

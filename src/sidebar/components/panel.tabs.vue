@@ -115,6 +115,8 @@ function onMouseDown(e: MouseEvent): void {
 
   if (e.button === 1) {
     e.preventDefault()
+    // fork: a separator row is not the panel's empty space
+    if ((e.target as HTMLElement).closest?.('.TabSep')) return
     const ma = Settings.state.tabsPanelMiddleClickAction
     if (ma === 'tab') {
       Tabs.createTabInPanel(props.panel, { position: Settings.state.tabsPanelMiddleClickTabPos })

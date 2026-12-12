@@ -1040,6 +1040,24 @@ function onKeyTabsIndent(): void {
   const toExpand: ID[] = []
   const toColorize: ID[] = []
 
+  // fork: separators and containers stay with the tabs that keep their place
+  const sepTabs = selected.map(id => Tabs.byId[id]).filter((t): t is T.Tab => !!t)
+  Tabs.reparent(sepTabs, () => indentTabs(selected, align, toExpand, toColorize))
+
+  // A tab's parent decides whether the pinned bar or the panel draws it
+  Sidebar.recalcVisibleTabs(Tabs.byId[selected[0]]?.panelId)
+  Tabs.cacheTabsData()
+  selected.forEach(id => Tabs.saveTabData(id))
+
+  toColorize.forEach(id => Tabs.colorizeBranch(id))
+}
+
+function indentTabs(
+  selected: ID[],
+  align: [T.Tab, T.Tab][],
+  toExpand: ID[],
+  toColorize: ID[]
+): void {
   for (const id of selected) {
     const tab = Tabs.byId[id]
     if (!tab) continue
@@ -1085,12 +1103,6 @@ function onKeyTabsIndent(): void {
   toExpand.forEach(id => Tabs.expTabsBranch(id))
 
   Tabs.updateTabsTree()
-  // A tab's parent decides whether the pinned bar or the panel draws it
-  Sidebar.recalcVisibleTabs(Tabs.byId[selected[0]]?.panelId)
-  Tabs.cacheTabsData()
-  selected.forEach(id => Tabs.saveTabData(id))
-
-  toColorize.forEach(id => Tabs.colorizeBranch(id))
 }
 
 /**
@@ -1119,6 +1131,13 @@ function onKeyTabsOutdent(): void {
   const toColorize: ID[] = []
   const toUpdCustomColor: T.Tab[] = []
 
+  // fork: separators and containers stay with the tabs that keep their place
+  const sepTabs = selected.map(id => Tabs.byId[id]).filter((t): t is T.Tab => !!t)
+  Tabs.reparent(sepTabs, () => outdentTabs(selected, toColorize, toUpdCustomColor))
+  outdentDone(selected, toColorize, toUpdCustomColor)
+}
+
+function outdentTabs(selected: ID[], toColorize: ID[], toUpdCustomColor: T.Tab[]): void {
   for (const id of selected) {
     const tab = Tabs.byId[id]
     if (!tab) continue
@@ -1150,6 +1169,9 @@ function onKeyTabsOutdent(): void {
   }
 
   Tabs.updateTabsTree()
+}
+
+function outdentDone(selected: ID[], toColorize: ID[], toUpdCustomColor: T.Tab[]): void {
   Sidebar.recalcVisibleTabs(Tabs.byId[selected[0]]?.panelId)
   Tabs.cacheTabsData()
   selected.forEach(id => Tabs.saveTabData(id))

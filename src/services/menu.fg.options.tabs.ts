@@ -284,18 +284,35 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
     const tabs = Tabs.boxTabs(ids)
     const tab = tabs[0]
     if (!tab) return
-    const box = tabs.length > 1
-    const option: MenuOption = {
-      label: translate(box ? 'menu.tab.sep_box' : 'menu.tab.sep_add'),
-      icon: 'icon_edit',
-      inactive: !box && tab.sep !== undefined,
-      onClick: () => {
-        if (!box) return Tabs.addSep(tab)
-        Tabs.boxSelected(ids).catch(err => Logs.err('Menu.sepBox', err))
-      },
+    // the row the menu opened on; from the keyboard, the last one selected
+    const targetId = ids.includes(Tabs.menuRow.id) ? Tabs.menuRow.id : ids[ids.length - 1]
+    const opts: MenuOption[] = []
+    if (tabs.length === 1) {
+      opts.push({
+        label: translate('menu.tab.sep_add'),
+        icon: 'icon_edit',
+        inactive: !Tabs.canAddSep(tab),
+        onClick: () => Tabs.addSep(tab),
+      })
     }
-    if (!Settings.state.ctxMenuRenderInact && option.inactive) return
-    return option
+    opts.push({
+      label: translate('menu.tab.sep_box'),
+      icon: 'icon_edit',
+      onClick: () => {
+        Tabs.boxSelected(ids, targetId).catch(err => Logs.err('Menu.sepBox', err))
+      },
+    })
+    if (Tabs.outTabs(ids).length) {
+      opts.push({
+        label: translate('menu.tab.sep_out'),
+        icon: 'icon_edit',
+        onClick: () => {
+          Tabs.takeOut(ids).catch(err => Logs.err('Menu.sepOut', err))
+        },
+      })
+    }
+    if (Settings.state.ctxMenuRenderInact) return opts
+    return opts.filter(o => !o.inactive)
   },
 
   reload: () => {

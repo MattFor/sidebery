@@ -223,14 +223,19 @@
 // fork: a separator row, in the pinned list and in the panel. A container's head is the top of
 // its box; the box goes on through the rows of its group (.sep-box segments, drawn on each row)
 .TabSep
+  // the gap above the row is part of it: a drop there lands on the row, and the frames of the
+  // containers around it go on through it
+  --sep-gap: 2px
+  --box-pad: calc(var(--box-in, 0) * 4px)
   position: relative
   isolation: isolate
   display: flex
   align-items: center
   gap: 6px
-  height: 22px
-  margin: 2px var(--tabs-margin) 0
-  padding: 0 8px 0 calc(var(--tabs-padding) + 4px + var(--sep-x, 0) * var(--tabs-indent))
+  box-sizing: border-box
+  height: calc(22px + var(--sep-gap))
+  margin: 0 calc(var(--tabs-margin) + var(--box-pad)) calc(var(--box-ends, 0) * 3px)
+  padding: var(--sep-gap) 8px 0 calc(var(--tabs-padding) + 4px + var(--sep-x, 0) * var(--tabs-indent))
   border-radius: var(--tabs-border-radius)
   cursor: pointer
   transition: opacity var(--d-norm), transform var(--d-norm)
@@ -238,7 +243,10 @@
     opacity: 0
     transform: translateY(-8px)
   &:hover
-    background-color: var(--frame-el-overlay-hover-bg)
+    background-image: linear-gradient(var(--frame-el-overlay-hover-bg), var(--frame-el-overlay-hover-bg))
+    background-origin: content-box
+    background-clip: content-box
+    background-repeat: no-repeat
   .sep-exp
     position: relative
     flex: none
@@ -290,15 +298,16 @@
 
 // A container's head: its name reads as the box's title
 .TabSep[data-box="true"]
-  margin-top: 3px
+  --sep-gap: 3px
   .sep-name
     max-width: none
     flex: 0 1 auto
     font-weight: 600
     opacity: .85
   &:hover
-    background-color: transparent
-  &:hover .sep-box
+    background-image: none
+  &:hover .sep-box[data-pos="top"]
+  &:hover .sep-box[data-pos="solo"]
     background-color: var(--frame-el-overlay-hover-bg)
 
 // One segment of a container's box on a row: the tint under the row, the frame above it
@@ -307,9 +316,11 @@
   --sep-box-bg: @css{color-mix(in srgb, var(--frame-fg) 4%, transparent)}
   position: absolute
   top: 0
-  bottom: 0
-  left: calc(var(--box-x, 0) * var(--tabs-indent))
-  right: 0
+  // a frame goes on under the row through the steps of the frames that end on it
+  bottom: calc(var(--box-d, 0) * -3px)
+  // an outer frame stands out by 4px for each container inside it
+  left: calc(var(--box-x, 0) * var(--tabs-indent) - var(--box-o, 0) * 4px)
+  right: calc(var(--box-o, 0) * -4px)
   background-color: var(--sep-box-bg)
   pointer-events: none
   &:before
@@ -336,8 +347,13 @@
     border-radius: var(--tabs-border-radius)
   &[data-pos="solo"]:before
     border-width: 1px
+// A container's head row starts its frame under the gap above the row
+.TabSep > .sep-box[data-pos="top"]
+.TabSep > .sep-box[data-pos="solo"]
+  top: var(--sep-gap)
 // A drop at a container's bottom puts the tabs last in it
-[data-drop-end="true"] .sep-box:before
+[data-drop-end="true"] .sep-box[data-pos="end"]:before
+[data-drop-end="true"] .sep-box[data-pos="solo"]:before
   border-bottom: 2px solid var(--s-accent, var(--frame-el-overlay-selected-border))
 
 // Drag events land on the row, which holds the drop target

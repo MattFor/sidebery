@@ -2,17 +2,28 @@
 .TabList(ref="rootEl" @mouseleave="onMouseLeave")
   //- fork: with separators the panel draws its rows: separators, then tabs in their containers
   template(v-if="panel.reactive.sepRows")
-    template(v-for="row in panel.reactive.sepRows" :key="row.kind === 'sep' ? 's' + row.id : row.id")
+    template(v-for="row in panel.reactive.sepRows" :key="row.key ?? row.id")
       TabSeparator(
         v-if="row.kind === 'sep'"
         data-dnd-type="separator"
         :data-dnd-id="row.id"
+        :data-dnd-sep="row.i"
         :tabId="row.id"
+        :i="row.i ?? 0"
+        :rowKey="row.key"
+        :name="row.name"
+        :folded="row.folded"
         :count="row.count"
         :box="row.box"
         :x="row.x"
-        :boxes="row.boxes")
-      TabComponent(v-else :tabId="row.id" :boxes="row.boxes" :data-drop-end="DnD.reactive.dstEndId === row.id")
+        :boxes="row.boxes"
+        :ends="row.ends")
+      TabComponent(
+        v-else
+        :tabId="row.id"
+        :boxes="row.boxes"
+        :ends="row.ends"
+        :data-drop-end="DnD.reactive.dstEndId === row.id")
   template(v-else)
     TabComponent(v-for="id in panel.reactive.visibleTabIds" :key="id" :tabId="id")
   NewTabBar(v-if="Settings.newTabBarPositionAfterTabs" :panel="panel")

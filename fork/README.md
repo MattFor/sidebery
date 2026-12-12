@@ -24,25 +24,35 @@ pinned there. The list's rows fade in and slide as the tab list's rows do.
 
 Every tab list can also hold named separators and containers: the pinned list, a branch and the
 panel, at any level. A separator is a named line above a tab. It groups that tab and the tabs after
-it on the same level, each with its branch, up to the next separator. A container is a framed box
-around exactly the tabs it holds. Add a separator with "Add separator above" in a tab's menu. Select
-two or more tabs and choose "Put in a container" to box them. Tabs that are apart move together
-under the first one.
+it on the same level, each with its branch, up to the next separator or the end of the container
+it is in. A container is a framed box around exactly the tabs it holds. Add a separator with "Add
+separator above" in a tab's menu.
 
-Click a separator or a container's head to fold or open it. Right-click it to rename or remove it.
-Drop tabs on its head to put them first in it. Drop a tab on the lower edge of a container's last
-tab to make it the last one. When the first or last tab of a group closes or is dragged away, the
-group stays: the tab beside it inside the group takes over its mark.
+Select one tab or more and choose "Put in a container" to box them. Tabs of one level that are
+apart move together under the first one. Tabs of several branches or sections are framed where
+they are, each with its whole branch, and nothing moves. A selection that runs from the pinned list
+into the panel is boxed in the list where the menu was opened. Containers nest: a box made inside a box
+stays inside it, and a box made around one holds it. A box made across the edge of another takes
+the tabs it covers out of that one. A separator between the tabs of a new box stays inside it.
+"Take out of container" in a tab's menu removes the tab from the innermost box around it.
+
+Click a separator or a container's head to fold or open it. Right-click it to rename or remove it,
+or to add a separator above it. Drop tabs on its head to put them first in it. Drop a tab on the
+lower edge of a container's last tab to make it the last one. When the first or last tab of a group
+closes or is dragged away, the group stays: the tab beside it inside the group takes over its mark.
+When a parent closes and its children move up, they take its place in its groups. A closed tab that
+is reopened in its place takes its marks back.
 
 ## Usage
 
 From another extension, with Sidebery's own id (`{3c078156-979c-498b-8990-85f7987dd929}`):
 
 ```js
-// every tab of the window in order: [{ id, parentId, folded, color, title, sep, sepFolded, sepEnd }]
-// (parentId -1 for none; color, title and sep null when not set; sep is the name of the
-// separator drawn above that tab, '' for one without a name; sepEnd marks the last tab
-// of a container: the separator above it on the same level heads that container)
+// every tab of the window in order: [{ id, parentId, folded, color, title, seps, sepEnds }]
+// (parentId -1 for none; color and title null when not set)
+// seps: the separators and containers that start on the tab, outermost first:
+//   [{ name, folded, box }], name '' for none, box true for a container, false for a separator
+// sepEnds: how many containers end on the tab; each end closes the innermost open container
 await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-tree', windowId })
 
 // put these tabs in this order under these parents, in place (nothing reloads);
@@ -57,11 +67,15 @@ await browser.runtime.sendMessage(SIDEBERY, {
 // fold or expand; resolves true when the branch is now in that state
 await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-fold', tabId, folded: true })
 
-// custom color and title, the separator above a tab and its fold, a container's end;
-// null clears, a missing key leaves it as it is
+// custom color and title, the groups that start on a tab, the containers that end on it;
+// null clears, a missing key leaves it as it is; a tab starts or ends 16 groups at most
 await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-set', tabId, color: 'red', title: 'Docs' })
-await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-set', tabId, sep: 'Dev', sepFolded: true })
-await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-set', tabId: lastId, sepEnd: true })
+await browser.runtime.sendMessage(SIDEBERY, {
+  type: 'sidebery-set',
+  tabId,
+  seps: [{ name: 'Work', box: true }, { name: 'Dev', box: false, folded: true }],
+})
+await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-set', tabId: lastId, sepEnds: 1 })
 
 // ids of the tabs that head a folded branch (older form of sidebery-tree)
 await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-folds', windowId })
@@ -73,6 +87,15 @@ notices stop when one cannot be delivered; ask for the tree again to get them ba
 
 Only a window whose Sidebery sidebar is open answers. A tab without children cannot be folded. A
 pinned tab can head a branch but is never in one.
+
+The door does not repair marks. A container head that no end closes is drawn as a separator, and
+an end with no open container is not drawn. A caller that moves a tab with `sidebery-arrange` also
+sets the marks it wants: the marks stay on their tabs.
+
+The keys of the older door still work: `sep`, `sepFolded` and `sepEnd` in a tree answer describe
+the outermost group of a tab, and `sidebery-set` takes `sep` (`null` removes every group that starts
+on the tab), `sepFolded` and a boolean `sepEnd`. A head set that way has no kind: it is a container
+when an end follows before the next head on its level.
 
 ### Installing
 

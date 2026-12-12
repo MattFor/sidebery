@@ -9,15 +9,26 @@
   @wheel="onWheel"
   @drop="DnD.onPinnedBarDrop")
   //- A branch row's indent strip is part of that row as a drop target
-  template(v-for="row in rows" :key="row.kind === 'sep' ? 's' + row.id : row.id")
+  template(v-for="row in rows" :key="row.key ?? row.id")
     //- A drop at a group's first tab goes under the separator only when it was aimed there,
     //- otherwise it ends the group above
     .sep-row(
       v-if="row.kind === 'sep'"
       data-dnd-type="separator"
       :data-dnd-id="row.id"
-      :data-targeted="DnD.reactive.dstPin && dropId === row.id && DnD.reactive.dstSepId !== row.id")
-      TabSeparator(:tabId="row.id" :count="row.count" :box="row.box" :x="row.x" :boxes="row.boxes")
+      :data-dnd-sep="row.i"
+      :data-targeted="DnD.reactive.dstPin && dropId === row.id && DnD.reactive.dstSepId !== row.id && row.i === 0")
+      TabSeparator(
+        :tabId="row.id"
+        :i="row.i ?? 0"
+        :rowKey="row.key"
+        :name="row.name"
+        :folded="row.folded"
+        :count="row.count"
+        :box="row.box"
+        :x="row.x"
+        :boxes="row.boxes"
+        :ends="row.ends")
     div(
       v-else
       :class="row.kind === 'branch' ? 'branch-tab' : 'tab-wrapper'"
@@ -27,7 +38,7 @@
       :data-drop-end="DnD.reactive.dstEndId === row.id"
       :data-drop-edge="DnD.reactive.dstBarRowId === row.id ? DnD.reactive.dstBarEdge : ''"
       :data-drop-inside="DnD.reactive.dstInPinned && DnD.reactive.dstParentId === row.id")
-      Tab(:tabId="row.id" :boxes="row.boxes")
+      Tab(:tabId="row.id" :boxes="row.boxes" :ends="row.ends")
 </template>
 
 <script lang="ts" setup>

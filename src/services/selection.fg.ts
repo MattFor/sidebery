@@ -222,11 +222,14 @@ export function selectTabsRange(aTab: Tab, bTab?: Tab): void {
       if (tab) tab.reactive.sel = tab.sel = false
     }
     normal = []
-    for (const tab of shown) {
+    for (const tab of shown.tabs) {
       tab.reactive.sel = tab.sel = true
       normal.push(tab.id)
     }
-    return finishTabsRange(aTab, bTab)
+    finishTabsRange(aTab, bTab)
+    rangePinnedIds = shown.pinned
+    rangePinnedFor = normal.join()
+    return
   }
 
   if (aTab.pinned !== bTab.pinned || aTab.panelId !== bTab.panelId) return resetSelection()
@@ -296,7 +299,7 @@ function finishTabsRange(aTab: Tab, bTab: Tab): void {
  * order. It keeps only the unpinned rows, as a selection never mixes pinned and unpinned tabs and
  * the first tab may be the active pinned one (shiftSelAct); a folded branch goes along.
  */
-function rangeAsShown(aTab: Tab, bTab: Tab): Tab[] | undefined {
+function rangeAsShown(aTab: Tab, bTab: Tab): { tabs: Tab[]; pinned: ID[] } | undefined {
   const inSection = (t: Tab) => !t.pinned && !!Sidebar.getPinnedRoot(t)
   if (!Sidebar.pinnedBranchesInBar() || !(inSection(aTab) || inSection(bTab))) return
   const panel = Sidebar.panelsById[aTab.panelId]
@@ -317,16 +320,30 @@ function rangeAsShown(aTab: Tab, bTab: Tab): Tab[] | undefined {
   if (a === -1 || b === -1) return
 
   const out: Tab[] = []
+  const pinnedRows: ID[] = []
   for (const id of rows.slice(Math.min(a, b), Math.max(a, b) + 1)) {
     const tab = Tabs.byId[id]
-    if (!tab || tab.pinned) continue
+    if (!tab) continue
+    if (tab.pinned) {
+      pinnedRows.push(tab.id)
+      continue
+    }
     out.push(tab)
     if (!tab.folded) continue
     for (let i = tab.index + 1; i < Tabs.list.length && Tabs.list[i].lvl > tab.lvl; i++) {
       out.push(Tabs.list[i])
     }
   }
-  return out
+  return { tabs: out, pinned: pinnedRows }
+}
+
+/** fork: the pinned rows the last range went over and left unselected */
+let rangePinnedIds: ID[] = []
+let rangePinnedFor = ''
+
+/** fork: those rows, while the selection is still the one that range made */
+export function rangePinned(): ID[] {
+  return normal.length && rangePinnedFor === normal.join() ? rangePinnedIds : []
 }
 
 export function selectTabsBranch(parentTab: Tab): void {
@@ -582,6 +599,8 @@ export function deselectNavItem(id: ID, preserveLocked?: boolean): void {
 export function resetSelection(forced?: boolean, preserveLocked?: boolean): void {
   if (!forced && resetStop) return
   if (!selected.size) return
+  rangePinnedIds = []
+  rangePinnedFor = ''
 
   if (normType === SelectionType.Header) {
     Sidebar.reactive.selectedHeader = NOID

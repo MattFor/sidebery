@@ -37,11 +37,10 @@ export interface Tab extends NativeTab {
   reopenOnFirstRequestInContainer?: string
   customTitle?: string
   customColor?: string
-  /** fork: the name of the separator drawn above this tab; it groups the tab and its next siblings */
-  sep?: string
-  sepFolded?: boolean
-  /** fork: the last tab of a container: the group of the separator above ends here */
-  sepEnd?: boolean
+  /** fork: the separators and containers that start on this tab, outermost first */
+  seps?: SepHead[]
+  /** fork: how many containers end on this tab */
+  sepEnd?: number
   moving?: boolean
   removing?: boolean
   flashAnimationTimeout?: number
@@ -94,9 +93,28 @@ export interface ReactiveTabProps {
   branchColor: string | null
   customColor: string | null
   isGroup: boolean
-  sep: string | null
-  sepFolded: boolean
-  sepEnd: boolean
+  seps: SepHead[]
+  sepEnd: number
+}
+
+/**
+ * fork: a group that starts on a tab. A plain separator runs to the next one on the same level;
+ * a container (box) runs to the tab that carries its end mark. box is missing on marks written
+ * by 5.7.0.913 and by callers of the older door: such a head is a container when an end mark
+ * follows it before the next head.
+ */
+export interface SepHead {
+  name: string
+  folded?: boolean
+  box?: boolean
+}
+
+/** fork: the marks as they are stored and passed on; sep and sepFolded are the 5.7.0.913 form */
+export interface SepMarks {
+  seps?: SepHead[]
+  sepEnd?: number | boolean
+  sep?: string
+  sepFolded?: boolean
 }
 
 export interface BgTab extends NativeTab {
@@ -131,9 +149,11 @@ export interface TabCache {
   uniqWinId?: ID /* only for the first tab of window */
   customTitle?: string
   customColor?: string
+  seps?: SepHead[]
+  sepEnd?: number | boolean
+  /** fork: the marks as 5.7.0.913 stored them */
   sep?: string
   sepFolded?: boolean
-  sepEnd?: boolean
 
   index?: number
   isMissedGroup?: boolean
@@ -146,9 +166,11 @@ export interface TabSessionData {
   folded: boolean
   customTitle?: string
   customColor?: string
+  seps?: SepHead[]
+  sepEnd?: number | boolean
+  /** fork: the marks as 5.7.0.913 stored them */
   sep?: string
   sepFolded?: boolean
-  sepEnd?: boolean
 }
 
 export interface ActiveTabsHistory {
@@ -275,9 +297,11 @@ export interface ItemInfo {
   container?: string
   customTitle?: string
   customColor?: string
+  seps?: SepHead[]
+  sepEnd?: number | boolean
+  /** fork: the marks as 5.7.0.913 stored them */
   sep?: string
   sepFolded?: boolean
-  sepEnd?: boolean
 }
 
 export interface TabTreeData {
@@ -299,9 +323,11 @@ export interface RemovedTabInfo {
   children?: ID[]
   customTitle?: string
   customColor?: string
+  seps?: SepHead[]
+  sepEnd?: number | boolean
+  /** fork: the marks as 5.7.0.913 stored them */
   sep?: string
   sepFolded?: boolean
-  sepEnd?: boolean
 }
 
 export interface RecentlyClosedTabInfo {

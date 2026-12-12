@@ -129,6 +129,14 @@ export async function groupTabs(tabIds: ID[], conf?: T.NewGroupConfig): Promise<
     conf.pinnedTab.relGroupId = groupTab.id
   }
 
+  // fork: the group tab takes the place of its first tab in the separators and containers that
+  // tab shares with tabs outside the group
+  const newGroup = Tabs.byId[groupTab.id]
+  if (newGroup && newGroup.parentId === tabs[0].parentId && newGroup.index < tabs[0].index) {
+    const { head } = Tabs.sharedMarks(tabs[0], new Set(tabs.map(t => t.id)))
+    if (head) Tabs.takeHeads(newGroup, tabs[0], head)
+  }
+
   // Move tabs if needed
   let properIndex = tabs[0].index
   const tabsToMove: T.Tab[] = []

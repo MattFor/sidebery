@@ -279,6 +279,9 @@ export async function removeTabs(
     }
   }
 
+  // fork: the children of a closed parent leave their groups while they are still its children
+  if (removedParent !== undefined) Tabs.handOverClosing(tabs)
+
   // Set tabs to be removed
   const parents: Record<ID, ID> = {}
   let visibleLen = 0
@@ -471,14 +474,12 @@ export async function undoRemove(tabs: ItemInfo[], parents: Record<ID, ID>): Pro
     await browser.tabs.update(id, { pinned: true }).catch(() => {})
     if (t.index !== undefined) await browser.tabs.move(id, { index: t.index }).catch(() => {})
     const tab = Tabs.byId[id]
-    if (tab && (t.sep !== undefined || t.sepEnd)) {
-      Tabs.reclaimSep(tab, t.id, t.sep, t.sepFolded, t.sepEnd)
-    }
+    if (tab && (t.seps || t.sepEnd)) Tabs.reclaimSep(tab, t.id, t)
   }
   for (const t of tabs) {
-    if (t.pinned || (t.sep === undefined && !t.sepEnd)) continue
+    if (t.pinned || (!t.seps && !t.sepEnd)) continue
     const tab = Tabs.byId[idsMap[t.id] ?? NOID]
-    if (tab) Tabs.reclaimSep(tab, t.id, t.sep, t.sepFolded, t.sepEnd)
+    if (tab) Tabs.reclaimSep(tab, t.id, t)
   }
 }
 
