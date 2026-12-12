@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { SepHead, SepMarks, Tab } from 'src/types'
+import type { SepHead, SepMarks, Tab, TabsPanel } from 'src/types'
 import { PanelType } from 'src/enums'
 import * as D from 'src/defaults'
 import * as Tabs from 'src/services/tabs.fg'
@@ -1237,6 +1237,7 @@ describe('Separators and containers when the browser closes tabs', () => {
     ;(browser.tabs as any).update = vi.fn(() => Promise.resolve({}))
     ;(browser.tabs as any).move = vi.fn(() => Promise.resolve([]))
     ;(browser.tabs as any).remove = vi.fn(() => Promise.resolve())
+    ;(browser.sessions as any).setWindowValue = vi.fn(() => Promise.resolve())
     ;(browser.tabs as any).highlight = vi.fn(() => Promise.resolve())
     ;(browser.tabs as any).moveInSuccession = vi.fn(() => Promise.resolve())
     ;(browser.runtime as any).sendMessage = vi.fn(() => Promise.resolve())
@@ -1344,6 +1345,35 @@ describe('Separators and containers when the browser closes tabs', () => {
     // and with an answer in time
     await link(10, 2, 10)
     expect(tree()).toStrictEqual(['1', '2', '3^2', '10^2', '4'])
+  })
+
+  test('a new tab is drawn after its opener when the pinned list draws tabs under pinned tabs', async () => {
+    Settings.state.pinnedTabsPosition = 'panel'
+    Settings.state.pinnedTabsList = true
+    Settings.state.moveNewTabParent = 'last_child'
+    Settings.state.moveNewTab = 'end'
+    // 2, 3 and 4 are rows of the pinned list; the panel draws 5, 6 and the folded 7
+    open([
+      { id: 1, pinned: true },
+      { id: 2, parentId: 1 },
+      { id: 3, parentId: 1 },
+      { id: 4, parentId: 1 },
+      { id: 5 },
+      { id: 6 },
+      { id: 7, folded: true },
+      { id: 8, parentId: 7, invisible: true },
+    ])
+    const panel = Sidebar.panelsById.p1 as TabsPanel
+    expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [2, 3, 4] })
+    expect(panel.reactive.visibleTabIds).toStrictEqual([5, 6, 7])
+    // the browser makes the tab last, after the hidden 8
+    await link(9, 5, 10)
+    expect(tree()).toStrictEqual(['1', '2^1', '3^1', '4^1', '5', '9^5', '6', '7', '8^7'])
+    expect(panel.reactive.visibleTabIds).toStrictEqual([5, 9, 6, 7])
+    // a tab opened from a row of the pinned list is drawn there
+    await link(10, 3, 10)
+    expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [2, 3, 10, 4] })
+    expect(panel.reactive.visibleTabIds).toStrictEqual([5, 9, 6, 7])
   })
 
   test('a reopened tab that has an opener still goes back to its place', async () => {

@@ -575,7 +575,8 @@ export function addToVisibleTabs(panelId: ID, tab: T.Tab) {
   // Trigger search, which will update visibleTabIds list
   if (panel.filteredTabs) return Search.search(undefined)
 
-  if (pinnedBranchesInBar() && getPinnedRoot(tab)) return recalcVisibleTabsInPanel(panelId)
+  // fork: panel.tabs also holds the rows of the pinned list, so it cannot give a row's place
+  if (pinnedBranchesInBar()) return recalcVisibleTabsInPanel(panelId)
   if (panel.reactive.sepRows || tab.seps || tab.sepEnd) return recalcVisibleTabsInPanel(panelId)
 
   if (tab.index === panel.endTabIndex) {
