@@ -113,11 +113,11 @@
     position: absolute
     display: none
     top: 0
-    left: -2px
-    width: 2px
+    left: calc(var(--tabs-drop-line) * -1)
+    width: var(--tabs-drop-line)
     height: 100%
     z-index: 2000
-    background-color: var(--s-accent, var(--frame-el-overlay-selected-border))
+    background-color: var(--tabs-drop-fg)
     pointer-events: none
     border-radius: 4px
     box-shadow: 0 0 0 1px var(--frame-bg)
@@ -133,14 +133,14 @@
   top: 0
   left: 0
   width: 100%
-  height: 2px
+  height: var(--tabs-drop-line)
 
 #root[data-pinned-tabs-position="left"] .PinnedTabsBar .tab-wrapper:after
 #root[data-pinned-tabs-position="right"] .PinnedTabsBar .tab-wrapper:after
-  top: -2px
+  top: calc(var(--tabs-drop-line) * -1)
   left: 0
   width: 100%
-  height: 2px
+  height: var(--tabs-drop-line)
 
 #root[data-drag="true"] .PinnedTabsBar[data-dnd-end="true"] .tab-wrapper:last-of-type:after
   display: block
@@ -169,9 +169,10 @@
     display: none
     left: var(--tabs-indent)
     width: calc(100% - var(--tabs-indent))
-    height: 2px
+    height: var(--tabs-drop-line)
     z-index: 2000
-    background-color: var(--s-accent, var(--frame-el-overlay-selected-border))
+    background-color: var(--tabs-drop-fg)
+    box-shadow: 0 0 0 1px var(--frame-bg)
     pointer-events: none
   &[data-drop-edge="before"]:after
     display: block
@@ -191,8 +192,9 @@
   left: 0
   width: 100%
   height: 100%
-  background-color: transparent
-  box-shadow: inset 0 0 0 2px var(--s-accent, var(--frame-el-overlay-selected-border))
+  border-radius: var(--tabs-border-radius)
+  background-color: var(--tabs-drop-bg)
+  box-shadow: inset 0 0 0 var(--tabs-drop-line) var(--tabs-drop-fg)
 
 // ---
 // -- fork: a named separator row in the list; it folds the pinned tabs below it
@@ -209,9 +211,10 @@
     top: 0
     left: 0
     width: 100%
-    height: 2px
+    height: var(--tabs-drop-line)
     z-index: 2000
-    background-color: var(--s-accent, var(--frame-el-overlay-selected-border))
+    background-color: var(--tabs-drop-fg)
+    box-shadow: 0 0 0 1px var(--frame-bg)
     pointer-events: none
   &[data-targeted="true"]:after
     display: block
@@ -356,7 +359,18 @@
 // A drop at a container's bottom puts the tabs last in it
 [data-drop-end="true"] .sep-box[data-pos="end"]:before
 [data-drop-end="true"] .sep-box[data-pos="solo"]:before
-  border-bottom: 2px solid var(--s-accent, var(--frame-el-overlay-selected-border))
+  border-bottom: var(--tabs-drop-line) solid var(--tabs-drop-fg)
+
+// A drop on a separator row puts the tabs first in its group: the row is framed, folded or not
+#root[data-drag="true"] .TabSep[data-drop-sep="true"]:after
+  content: ''
+  position: absolute
+  inset: var(--sep-gap) 0 0 0
+  z-index: 40
+  border-radius: var(--tabs-border-radius)
+  background-color: var(--tabs-drop-bg)
+  box-shadow: inset 0 0 0 var(--tabs-drop-line) var(--tabs-drop-fg)
+  pointer-events: none
 
 // Drag events land on the row, which holds the drop target
 #root[data-drag="true"] .TabSep > *

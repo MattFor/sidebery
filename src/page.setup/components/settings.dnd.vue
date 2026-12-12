@@ -96,6 +96,16 @@ section(ref="el")
     dbg="dndMoveBookmarks"
     :default="DEFAULT_SETTINGS.dndMoveBookmarks"
     @update:value="Settings.saveDebounced(150)")
+  NumField(
+    label="settings.dnd_edge_size"
+    :note="translate('settings.dnd_edge_size_note')"
+    v-model:value="Settings.state.dndEdgeSize"
+    dbg="dndEdgeSize"
+    :default="DEFAULT_SETTINGS.dndEdgeSize"
+    :or="33"
+    :minValue="10"
+    :maxValue="45"
+    @update:value="Settings.saveDebounced(500)")
 </template>
 
 <script lang="ts" setup>

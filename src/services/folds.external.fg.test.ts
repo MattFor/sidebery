@@ -207,6 +207,33 @@ describe('The door for other extensions', () => {
     expect(notices).toStrictEqual([['other@ext', { type: 'sidebery-changed', windowId: 10 }]])
   })
 
+  test('a tab arranged into a folded container, and given its head, leaves it folded', async () => {
+    const { door } = setup()
+    // a folded container on 3 and 4
+    await door(
+      { type: 'sidebery-set', tabId: 3, seps: [{ name: 'Box', folded: true, box: true }] },
+      {}
+    )
+    await door({ type: 'sidebery-set', tabId: 4, sepEnds: 1 }, {})
+    expect(Tabs.hiddenBySep(Tabs.byId[4] as any)).toBe(true)
+    // the other machine put 5 first in it: the order, then the head on 5
+    const tabs = [1, 2, 5, 3, 4].map(id => ({ id, parentId: -1 }))
+    await expect(door({ type: 'sidebery-arrange', windowId: 10, tabs }, {})).resolves.toBe(true)
+    await door(
+      { type: 'sidebery-set', tabId: 5, seps: [{ name: 'Box', folded: true, box: true }] },
+      {}
+    )
+    await door({ type: 'sidebery-set', tabId: 3, seps: [] }, {})
+    expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 5, 3, 4])
+    expect(Tabs.byId[5]?.seps).toStrictEqual([{ name: 'Box', folded: true, box: true }])
+    expect([5, 3, 4].map(id => Tabs.hiddenBySep(Tabs.byId[id] as any))).toStrictEqual([
+      true,
+      true,
+      true,
+    ])
+    expect(Tabs.hiddenBySep(Tabs.byId[2] as any)).toBe(false)
+  })
+
   // Last in the file: the sidebar flag cannot be unset
   test('switched off, the door is gone: no answer, no notice; switched on, it works again', async () => {
     Info.setInstanceType(InstanceType.sidebar)

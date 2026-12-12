@@ -781,7 +781,8 @@ function calcTabsBounds(panel: T.TabsPanel): T.ItemBounds[] {
     const ot = tab.el.offsetTop
     const oh = tab.el.offsetHeight - tm
     const hh = oh >> 1
-    const hq = hh >> 1
+    // fork: the edges that drop between tabs are as high as the dndEdgeSize option says
+    const hq = DnD.dropEdge(oh)
     // fork: a drop before a tab under a separator row lands above that row
     let start = ot
     let sepEl = tab.el.previousElementSibling as HTMLElement | null
@@ -801,7 +802,7 @@ function calcTabsBounds(panel: T.TabsPanel): T.ItemBounds[] {
       start,
       top: ot + hq,
       center: ot + hh,
-      bottom: ot + hh + hq,
+      bottom: ot + oh - hq,
       end: ot + oh,
     })
   }

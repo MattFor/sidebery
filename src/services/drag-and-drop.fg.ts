@@ -461,9 +461,15 @@ function applyLvlOffset(lvl: number, dst: T.DstPlaceInfo): void {
   }
 }
 
+/** fork: how much of a row, at each of its two edges, drops between rows; the middle nests */
+export function dropEdge(size: number): number {
+  const share = Math.min(45, Math.max(10, Number(Settings.state.dndEdgeSize) || 33))
+  return Math.round((size * share) / 100)
+}
+
 /**
- * Where a drop on a pinned tab lands, by the quarters normal tabs use (Sidebar.calcTabsBounds):
- * the leading quarter goes before it, the trailing one after it, the middle nests under it.
+ * Where a drop on a pinned tab lands, by the edges normal tabs use (Sidebar.calcTabsBounds):
+ * the leading edge goes before it, the trailing one after it, the middle nests under it.
  * A drag that cannot nest goes before it anywhere, as it always did.
  */
 export function getPinnedDropPos(
@@ -475,8 +481,9 @@ export function getPinnedDropPos(
 ): 'before' | 'inside' | 'after' {
   const size = vertical ? rect.height : rect.width
   const pos = vertical ? y - rect.top : x - rect.left
-  if (!nest || pos < size / 4) return 'before'
-  if (pos >= (size * 3) / 4) return 'after'
+  const edge = dropEdge(size)
+  if (!nest || pos < edge) return 'before'
+  if (pos >= size - edge) return 'after'
   return 'inside'
 }
 
@@ -697,8 +704,6 @@ function takeSeps(
     if (k.head && first) Tabs.takeHeads(first, k.tab, k.head)
     if (k.ends && last) Tabs.takeEnds(last, k.tab, k.ends)
   }
-  // a drop on a folded separator opens its group
-  if (first) Tabs.showSepGroupOf(first)
 }
 
 /** fork: which of its tab's heads a separator row is */
@@ -1057,6 +1062,18 @@ export function setActivePointer(panelId: ID) {
   else pointerEl = null
 }
 
+/** fork: the frame of a drop that nests under a tab takes the place of the tab's row */
+function frameDropRow(slot: T.ItemBounds): void {
+  if (!pointerEl || slot.type !== E.ItemBoundsType.Tab) return
+  const body = Tabs.byId[slot.id]?.el?.querySelector('.body')
+  if (!body) return
+  const row = body.getBoundingClientRect()
+  const left = row.left - pointerEl.getBoundingClientRect().left
+  pointerEl.style.setProperty('--drop-x', `${left}px`)
+  pointerEl.style.setProperty('--drop-w', `${row.width}px`)
+  pointerEl.style.setProperty('--drop-h', `${row.height}px`)
+}
+
 export function updatePointerLeftPosition(left: number): void {
   DnD.reactive.pointerLeft = left
 }
@@ -1325,6 +1342,7 @@ export function onDragMove(e: DragEvent): void {
 
         if (Selection.includes(slot.id)) DnD.reactive.pointerMode = DndPointerMode.None
         else DnD.reactive.pointerMode = DndPointerMode.Inside
+        frameDropRow(slot)
         DnD.reactive.pointerLvl = slot.lvl + 1
         DnD.reactive.dstIndex = -1
         DnD.reactive.dstParentId = slot.id

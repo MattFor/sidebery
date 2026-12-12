@@ -8308,7 +8308,13 @@ url:github\\.com\\/.+\\/\\d+; title:(?<v>#\\d+); bg:#fff; fg:#000
     en: 'Separators and containers',
   },
   'settings.tabs_seps_auto_expand': {
-    en: 'Open a folded separator or container when a tab in it is activated or tabs are dropped on it',
+    en: 'Open a folded separator or container when a tab in it is activated',
+  },
+  'settings.dnd_edge_size': {
+    en: 'Part of a tab, at its top and its bottom, where a drop goes between tabs (%)',
+  },
+  'settings.dnd_edge_size_note': {
+    en: 'A drop on the rest of the tab nests under it. 10 to 45; stock Sidebery uses 25.',
   },
   'settings.tabs_seps_count': {
     en: 'Show the count of hidden tabs on a folded separator or container',

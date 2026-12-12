@@ -302,8 +302,6 @@ export async function move(
   Sidebar.recalcTabsPanels()
   // fork: tabs at the edge of a group they were in stay in it
   Tabs.afterMove(sepMove)
-  // fork: a tab pinned or moved into a folded group opens it
-  if (tabs[0]) Tabs.showSepGroupOf(tabs[0])
   if (srcPanelId) Sidebar.recalcVisibleTabs(srcPanelId)
   if (dst.panelId && dst.panelId !== srcPanelId) Sidebar.recalcVisibleTabs(dst.panelId)
 

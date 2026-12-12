@@ -18,11 +18,28 @@ const NO_KEYS = { altKey: false, ctrlKey: false, shiftKey: false }
 describe('getPinnedDropPos', () => {
   const rect = { left: 100, top: 50, width: SIZE, height: SIZE }
 
-  test('horizontal: leading quarter before, middle half inside, trailing quarter after', () => {
+  test('horizontal: leading third before, middle inside, trailing third after', () => {
+    expect(DnD.getPinnedDropPos(rect, 112, 0, false, true)).toBe('before')
+    expect(DnD.getPinnedDropPos(rect, 113, 0, false, true)).toBe('inside')
+    expect(DnD.getPinnedDropPos(rect, 126, 0, false, true)).toBe('inside')
+    expect(DnD.getPinnedDropPos(rect, 127, 0, false, true)).toBe('after')
+  })
+
+  test('the edges follow the dndEdgeSize option, kept between 10 and 45 percent', () => {
+    Settings.state.dndEdgeSize = 25
     expect(DnD.getPinnedDropPos(rect, 109, 0, false, true)).toBe('before')
     expect(DnD.getPinnedDropPos(rect, 110, 0, false, true)).toBe('inside')
     expect(DnD.getPinnedDropPos(rect, 129, 0, false, true)).toBe('inside')
     expect(DnD.getPinnedDropPos(rect, 130, 0, false, true)).toBe('after')
+    Settings.state.dndEdgeSize = 80
+    expect(DnD.getPinnedDropPos(rect, 117, 0, false, true)).toBe('before')
+    expect(DnD.getPinnedDropPos(rect, 118, 0, false, true)).toBe('inside')
+    expect(DnD.getPinnedDropPos(rect, 121, 0, false, true)).toBe('inside')
+    expect(DnD.getPinnedDropPos(rect, 122, 0, false, true)).toBe('after')
+    Settings.state.dndEdgeSize = 0
+    expect(DnD.getPinnedDropPos(rect, 112, 0, false, true)).toBe('before')
+    expect(DnD.getPinnedDropPos(rect, 113, 0, false, true)).toBe('inside')
+    Settings.state.dndEdgeSize = 33
   })
 
   test('vertical reads the y axis', () => {
@@ -587,24 +604,7 @@ describe('Dropping tabs onto pinned tabs', () => {
         expect(marks()).toStrictEqual(['2<Box', '3>', '9<In', '8>'])
       })
 
-      test('a drop on the row of a folded group opens it', async () => {
-        setup(position, [
-          { id: 1, pinned: true },
-          { id: 2, pinned: true, seps: [{ name: 'Dev', box: false, folded: true }] },
-          { id: 3, pinned: true },
-          { id: 4, pinned: true, seps: [{ name: 'Box', box: true, folded: true }], sepEnd: 1 },
-          { id: 5 },
-        ])
-        await drop(1, overSepRow(2))
-        expect(Tabs.byId[1]?.seps).toStrictEqual([{ name: 'Dev', box: false }])
-        // the folded container below stays folded
-        expect(Tabs.byId[4]?.seps?.[0].folded).toBe(true)
-        await drop(5, overSepRow(4))
-        expect(Tabs.byId[5]?.seps).toStrictEqual([{ name: 'Box', box: true }])
-      })
-
-      test('with auto-opening off, a drop on the row of a folded group leaves it folded', async () => {
-        Settings.state.tabsSepsAutoExpand = false
+      test('a drop on the row of a folded group leaves it folded', async () => {
         setup(position, [
           { id: 1, pinned: true },
           { id: 2, pinned: true, seps: [{ name: 'Dev', box: false, folded: true }] },

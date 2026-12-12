@@ -1222,7 +1222,8 @@ export function pinnedBySidebery(tab: T.Tab): void {
 
 /**
  * A tab activated inside folded groups opens them, its parents' groups too. Every group that
- * opens by itself goes through here: activation, drops, moves and pins.
+ * opens by itself goes through here: activation and Sidebery's own Pin. A drop or a move into a
+ * folded group leaves it folded.
  */
 export function showSepGroupOf(tab: T.Tab): void {
   if (!Settings.state.tabsSepsAutoExpand) return

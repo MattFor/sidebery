@@ -34,9 +34,9 @@
       :class="row.kind === 'branch' ? 'branch-tab' : 'tab-wrapper'"
       :data-dnd-type="row.kind === 'branch' ? 'tab' : null"
       :data-dnd-id="row.kind === 'branch' ? row.id : null"
-      :data-targeted="DnD.reactive.dstPin && dropId === row.id && DnD.reactive.dstEndId === NOID && (!row.first || DnD.reactive.dstSepId === row.id)"
+      :data-targeted="DnD.reactive.dstPin && dropId === row.id && DnD.reactive.dstEndId === NOID && !row.first"
       :data-drop-end="DnD.reactive.dstEndId === row.id"
-      :data-drop-edge="DnD.reactive.dstBarRowId === row.id ? DnD.reactive.dstBarEdge : ''"
+      :data-drop-edge="DnD.reactive.dstBarRowId === row.id && DnD.reactive.dstSepId !== row.id ? DnD.reactive.dstBarEdge : ''"
       :data-drop-inside="DnD.reactive.dstInPinned && DnD.reactive.dstParentId === row.id")
       Tab(:tabId="row.id" :boxes="row.boxes" :ends="row.ends")
 </template>

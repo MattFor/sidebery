@@ -38,16 +38,21 @@ the tabs it covers out of that one. A separator between the tabs of a new box st
 "Take out of container" in a tab's menu removes the tab from the innermost box around it.
 
 Click a separator or a container's head to fold or open it. Right-click it to rename or remove it,
-or to add a separator above it. Drop tabs on its head to put them first in it. Drop a tab on the
-lower edge of a container's last tab to make it the last one. When the first or last tab of a group
-closes or is dragged away, the group stays: the tab beside it inside the group takes over its mark.
+or to add a separator above it. Drop tabs on its head to put them first in it; a folded one stays
+folded. Drop a tab on the lower edge of a container's last tab to make it the last one. When the
+first or last tab of a group closes or is dragged away, the group stays: the tab beside it inside
+the group takes over its mark.
 When a parent closes and its children move up, they take its place in its groups. A closed tab that
 is reopened in its place takes its marks back.
 
+While you drag, a line shows a drop between tabs. A frame shows the tab that the tabs go under, or
+the separator or container that takes them. The top and the bottom third of a tab drop between
+tabs, and its middle nests.
+
 ## Settings
 
-The fork adds five options to the settings page. Each one is on by default, which is the behaviour
-described above.
+The fork adds six options to the settings page. The five switches are on by default, which is the
+behaviour described above.
 
 - General, "Let other extensions read and arrange the tab tree". Off, the door is closed: the
   sidebar answers no message from another extension and sends no change notice. Tab Mirror needs it.
@@ -55,33 +60,39 @@ described above.
   tab is placed as in stock Sidebery. "Pin as section", a drop on a pinned tab and "New child tab"
   still nest.
 - Tabs, Separators and containers, "Open a folded separator or container when a tab in it is
-  activated or tabs are dropped on it". Off, a folded group opens only on a click on its head or
-  from another extension.
+  activated". Off, a folded group opens only on a click on its head or from another extension.
+  A drop or a move into a folded group never opens it.
 - Tabs, Separators and containers, "Show the count of hidden tabs on a folded separator or
   container".
 - Tabs, Separators and containers, "Ask for a name when a separator or container is made". Off, a
   new head has no name until you choose "Rename" in its menu.
+- Drag and Drop, "Part of a tab, at its top and its bottom, where a drop goes between tabs (%)".
+  The default is 33, the range is 10 to 45, and stock Sidebery uses 25. A higher value makes it
+  easier to drop between tabs and harder to nest.
 
 A tab that closes does not hand over to a tab in a folded separator or container, as long as
 another tab is left. In "previously active" mode this follows the "Ignore folded tabs" option.
 
-The look of separators, containers and the pinned list comes from these variables. The styles
-editor lists them under Tabs, and a value set there replaces the default.
+The look of separators, containers, the pinned list and the drag marks comes from these variables.
+The styles editor lists them under Tabs, and a value set there replaces the default.
 
-| Variable                        | Default                                                | What it sets                                             |
-|---------------------------------|--------------------------------------------------------|----------------------------------------------------------|
-| `--tabs-sep-height`             | `22px`                                                 | Height of a separator row, without the gap above it      |
-| `--tabs-sep-gap`                | `2px`                                                  | Gap above a separator                                    |
-| `--tabs-box-gap`                | `3px`                                                  | Gap above a container head                               |
-| `--tabs-sep-font-size`          | `0.8125rem`                                            | Name and count; the font family comes from `--tabs-font` |
-| `--tabs-box-font-weight`        | `600`                                                  | Container name                                           |
-| `--tabs-sep-fg`                 | `var(--frame-fg)`                                      | Name, arrow, count and line                              |
-| `--tabs-sep-line-opacity`       | `.16` dark, `.3` light                                 | Separator line, in the pinned list and in the panel      |
-| `--tabs-box-border`             | `color-mix(in srgb, var(--frame-fg) 22%, transparent)` | Container frame                                          |
-| `--tabs-box-bg`                 | `color-mix(in srgb, var(--frame-fg) 4%, transparent)`  | Container fill                                           |
-| `--tabs-box-inset`              | `4px`                                                  | Inset for each container inside another                  |
-| `--tabs-box-end-gap`            | `3px`                                                  | Step for each container that ends on a row               |
-| `--tabs-pinned-list-max-height` | `80%`                                                  | Height of the pinned list before it scrolls              |
+| Variable                        | Default                                                    | What it sets                                             |
+|---------------------------------|------------------------------------------------------------|----------------------------------------------------------|
+| `--tabs-sep-height`             | `22px`                                                     | Height of a separator row, without the gap above it      |
+| `--tabs-sep-gap`                | `2px`                                                      | Gap above a separator                                    |
+| `--tabs-box-gap`                | `3px`                                                      | Gap above a container head                               |
+| `--tabs-sep-font-size`          | `0.8125rem`                                                | Name and count; the font family comes from `--tabs-font` |
+| `--tabs-box-font-weight`        | `600`                                                      | Container name                                           |
+| `--tabs-sep-fg`                 | `var(--frame-fg)`                                          | Name, arrow, count and line                              |
+| `--tabs-sep-line-opacity`       | `.16` dark, `.3` light                                     | Separator line, in the pinned list and in the panel      |
+| `--tabs-box-border`             | `color-mix(in srgb, var(--frame-fg) 22%, transparent)`     | Container frame                                          |
+| `--tabs-box-bg`                 | `color-mix(in srgb, var(--frame-fg) 4%, transparent)`      | Container fill                                           |
+| `--tabs-box-inset`              | `4px`                                                      | Inset for each container inside another                  |
+| `--tabs-box-end-gap`            | `3px`                                                      | Step for each container that ends on a row               |
+| `--tabs-pinned-list-max-height` | `80%`                                                      | Height of the pinned list before it scrolls              |
+| `--tabs-drop-fg`                | `var(--s-accent, var(--frame-el-overlay-selected-border))` | Drag marks: the line between tabs and the frame          |
+| `--tabs-drop-bg`                | `color-mix(in srgb, var(--tabs-drop-fg) 16%, transparent)` | Fill of the frame                                        |
+| `--tabs-drop-line`              | `3px`                                                      | Thickness of the line and of the frame                   |
 
 Custom CSS that sets the older names `--sep-gap`, `--box-pad`, `--sep-box-border` or `--sep-box-bg`
 on a separator row or a container still works there. `--sep-opacity` sets only the line under the

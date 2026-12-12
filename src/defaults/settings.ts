@@ -307,6 +307,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   tabsSepsAutoExpand: true,
   tabsSepsCount: true,
   tabsSepsNameOnCreate: true,
+  dndEdgeSize: 33,
 }
 
 // prettier-ignore

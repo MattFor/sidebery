@@ -38,6 +38,10 @@
   --tabs-box-inset: 4px
   --tabs-box-end-gap: 3px
   --tabs-pinned-list-max-height: 80%
+  // fork: the marks of a drag: the line between tabs, the frame of the tab that takes the drop
+  --tabs-drop-fg: var(--s-accent, var(--frame-el-overlay-selected-border))
+  --tabs-drop-bg: @css{color-mix(in srgb, var(--tabs-drop-fg) 16%, transparent)}
+  --tabs-drop-line: 3px
 #root[data-density="compact"]
   --tabs-pinned-height: 28px
   --tabs-pinned-width: 28px

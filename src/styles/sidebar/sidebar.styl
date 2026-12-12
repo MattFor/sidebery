@@ -342,27 +342,28 @@ body
   opacity: 0
   transform: translateY(-100%)
   pointer-events: none
-  mask: linear-gradient(-90deg, transparent, #000000 50%, #000000)
+  // fork: the mark is a full line, --tabs-drop-line thick, in --tabs-drop-fg (tab.styl)
+  --drop-tip: calc(var(--tabs-drop-line) + 2px)
   &:after, &:before
     content: ''
     position: absolute
   &:after
-    top: 11px
+    top: calc(12px - var(--tabs-drop-line) / 2)
     left: 0
     width: 100%
-    height: 2px
-    background-color: var(--s-accent, var(--frame-el-overlay-selected-border))
-    box-shadow: 3px 0 0 1px var(--frame-bg)
+    height: var(--tabs-drop-line)
+    background-color: var(--tabs-drop-fg)
+    box-shadow: 0 0 0 1px var(--frame-bg)
     opacity: 0
   &:before
-    top: 8px
+    top: calc(12px - var(--drop-tip))
     left: 0
     width: 0
     height: 0
-    border-left: 4px solid var(--s-accent, var(--frame-el-overlay-selected-border))
-    border-right: 4px solid #00000000
-    border-top: 4px solid #00000000
-    border-bottom: 4px solid #00000000
+    border-left: var(--drop-tip) solid var(--tabs-drop-fg)
+    border-right: var(--drop-tip) solid #00000000
+    border-top: var(--drop-tip) solid #00000000
+    border-bottom: var(--drop-tip) solid #00000000
   &[data-pointer="between"]:after
     opacity: 1
   &[data-pointer="none"]:before
@@ -376,6 +377,24 @@ body
     transform: translateX(0)
     opacity: 1
     filter: contrast(200%)
+// fork: a drop that nests under a tab frames its row (DnD.frameDropRow sets the frame's place)
+.TabsPanel .pointer[data-pointer="inside"]:after
+  top: calc(12px - var(--drop-h, 0px) / 2)
+  left: var(--drop-x, 0px)
+  width: var(--drop-w, 0px)
+  height: var(--drop-h, 0px)
+  box-sizing: border-box
+  transform: none
+  opacity: 1
+  border: var(--tabs-drop-line) solid var(--tabs-drop-fg)
+  border-radius: var(--tabs-border-radius)
+  background-color: var(--tabs-drop-bg)
+  box-shadow: none
+// fork: a drop on a separator row frames that row, with no line
+.pointer[data-sep="true"]:after
+.pointer[data-sep="true"]:before
+.pointer[data-sep="true"] .arrow
+  opacity: 0
 #root[data-drag="true"] .pointer
   opacity: 1
   z-index: 1000
@@ -408,11 +427,11 @@ for i in 1..16
     height: 16px
     transform: rotateZ(45deg)
   &:before
-    box-shadow: inset 0 0 0 2px var(--s-accent, var(--frame-el-overlay-selected-border))
+    box-shadow: inset 0 0 0 2px var(--tabs-drop-fg)
     transition: background-color var(--d-fast)
   &:after
     opacity: 1
-    box-shadow: inset -1px 1px 0 0 var(--s-accent, var(--frame-el-overlay-selected-border))
+    box-shadow: inset -1px 1px 0 0 var(--tabs-drop-fg)
   &[data-expanding="true"]
     animation: pointer-expand-arrow .3s
   &[data-expanding="true"]:after

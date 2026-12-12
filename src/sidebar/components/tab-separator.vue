@@ -3,6 +3,7 @@
 .TabSep(
   :data-folded="!!folded"
   :data-box="!!box"
+  :data-drop-sep="DnD.reactive.dstSepId === tabId && DnD.reactive.dstSepAt === i"
   :title="name || ''"
   :style="{ '--sep-x': x ?? 0, '--box-in': Math.max(0, (boxes?.length ?? 0) - 1), '--box-ends': Math.max(0, (ends ?? 0) - 1) }"
   @mousedown="onMouseDown"
@@ -41,6 +42,7 @@ import * as Tabs from 'src/services/tabs.fg'
 import * as Settings from 'src/services/settings'
 import * as Menu from 'src/services/menu.fg'
 import * as Selection from 'src/services/selection.fg'
+import * as DnD from 'src/services/drag-and-drop.fg'
 import { Tab } from 'src/types'
 
 // The row keeps its place while its head goes from tab to tab: tabId and i can change
