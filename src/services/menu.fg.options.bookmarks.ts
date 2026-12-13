@@ -1,5 +1,5 @@
-import { isBookmarksPanel, isTabsPanel } from 'src/utils'
-import { BKM_ROOT_ID, CONTAINER_ID, RGB_COLORS } from 'src/defaults'
+import { colorCode, isBookmarksPanel, isTabsPanel } from 'src/utils'
+import { BKM_ROOT_ID, CONTAINER_ID } from 'src/defaults'
 import { MenuOption } from 'src/types'
 import { BkmType } from 'src/enums'
 import { translate } from 'src/dict'
@@ -76,7 +76,7 @@ export const bookmarksMenuOptions: Record<string, () => MenuOption | MenuOption[
         icon: p.iconSVG,
         img: p.iconIMG,
         color: p.color,
-        colorCode: RGB_COLORS[p.color],
+        colorCode: colorCode(p.color),
         inactive: allSeparators,
         onClick: () => Bookmarks.open(Selection.ids(), { panelId: p.id }),
       })

@@ -2,6 +2,7 @@ import type * as T from './types'
 import * as D from './defaults'
 import * as E from './enums'
 import { translate } from './dict'
+import * as Logs from './services/logs'
 
 // prettier-ignore
 const ALPH = [
@@ -273,6 +274,64 @@ export function sameStart(a: string, b: string, limit: number) {
   } else {
     if (bLen > limit) return b.startsWith(a.slice(0, limit))
     else return b.startsWith(a)
+  }
+}
+
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i
+
+/**
+ * CSS color of a color name or of a custom #rrggbb color; '' for anything else
+ */
+export function colorCode(color?: string | null): string {
+  if (!color) return ''
+  return D.RGB_COLORS[color] ?? (HEX_COLOR_RE.test(color) ? color : '')
+}
+
+let hexColorSheet: CSSStyleSheet | undefined
+const hexColorRules = new Set<string>()
+
+/**
+ * Lets [data-color] elements take custom #rrggbb colors, as they take color names
+ */
+export function addColorRules(...colors: (string | null | undefined)[]): void {
+  for (const color of colors) {
+    if (!color || !HEX_COLOR_RE.test(color) || hexColorRules.has(color)) continue
+    if (!hexColorSheet) {
+      hexColorSheet = new CSSStyleSheet()
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, hexColorSheet]
+    }
+    hexColorSheet.insertRule(`[data-color="${color}"] { --color: ${color} }`)
+    hexColorRules.add(color)
+  }
+}
+
+/**
+ * Panel color options; the last one is for any other color, from the system color picker
+ */
+export function panelColorOpts(color?: string) {
+  const custom = color && !D.RGB_COLORS[color] ? colorCode(color) : ''
+  const pick = {
+    value: custom || 'custom',
+    color: custom || undefined,
+    icon: '#icon_dropper',
+    tooltip: translate('colors.custom'),
+  }
+  return [...D.PANEL_COLOR_OPTS, pick]
+}
+
+/**
+ * Opens the system color picker at a color; onPick gets the #rrggbb color picked.
+ * Needs a user action just before, such as a click.
+ */
+export function pickColor(color: string | null | undefined, onPick: (color: string) => void): void {
+  const input = document.createElement('input')
+  input.type = 'color'
+  input.value = colorCode(color) || D.RGB_COLORS.blue
+  input.addEventListener('change', () => onPick(input.value))
+  try {
+    input.showPicker()
+  } catch (err) {
+    Logs.warn('Utils.pickColor: Cannot open the color picker:', err)
   }
 }
 

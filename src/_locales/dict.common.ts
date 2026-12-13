@@ -2941,6 +2941,9 @@ export const commonTranslations: Translations = {
     fr: tabTitle => `↕ Déplacer un onglet actif dans le groupe: “${tabTitle}”`,
     ru: tabTitle => `↕ Переместить активную вкладку в группу: "${tabTitle}"`,
   },
+  'colors.custom': {
+    en: 'Custom color…',
+  },
 }
 
 if (!window.translations) window.translations = commonTranslations

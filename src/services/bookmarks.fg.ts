@@ -1214,7 +1214,8 @@ export function attachTabInfoToTitle(item: T.ItemInfo) {
     const container = Containers.reactive.byId[item.container]
     if (container) item.title += ` [${Containers.getCPID(container)}]`
   }
-  if (item.customColor) {
+  // a custom #rrggbb color has no bookmark mark
+  if (item.customColor && D.TAB_BOOKMARK_COLOR[item.customColor]) {
     item.title += ` [${D.TAB_BOOKMARK_COLOR[item.customColor]}]`
   }
   if (item.customTitle) {

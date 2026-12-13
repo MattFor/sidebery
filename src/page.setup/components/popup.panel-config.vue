@@ -30,7 +30,7 @@
     v-if="!isTabsOrBookmarks"
     label="panel.color_label"
     :value="color"
-    :opts="D.PANEL_COLOR_OPTS"
+    :opts="colorOpts"
     :icon="'#' + iconSVG"
     @update:value="setColor")
 
@@ -443,7 +443,16 @@ function setIcon(value: string): void {
   SidebarConf.saveSidebarConfig(250)
 }
 
+const colorOpts = computed(() => Utils.panelColorOpts(props.conf.color))
+
 function setColor(value: string): void {
+  // the last option opens the system color picker
+  if (!D.RGB_COLORS[value]) return Utils.pickColor(props.conf.color, applyColor)
+  applyColor(value)
+}
+
+function applyColor(value: string): void {
+  Utils.addColorRules(value)
   props.conf.color = value
   if (props.conf.iconIMG) recolorCustomIcon()
   SidebarConf.saveSidebarConfig(250)
@@ -608,7 +617,7 @@ function isTextFit(
 async function prepareCustomIcon(base64icon: string): Promise<string> {
   state.customIconOriginal = base64icon
   if (state.customIconColorize) {
-    let color = D.RGB_COLORS[props.conf.color]
+    let color = Utils.colorCode(props.conf.color)
     if (props.conf.color === 'toolbar') {
       if (Styles.reactive.toolbarColorScheme === 'light') color = '#000000'
       if (Styles.reactive.toolbarColorScheme === 'dark') color = '#ffffff'

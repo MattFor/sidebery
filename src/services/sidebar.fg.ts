@@ -1001,6 +1001,7 @@ export function createPanelFromConfig(config: T.PanelConfig): T.Panel | null {
   const panel = Utils.recreateNormalizedObject(config as T.Panel, panelDefs)
   panel.reactive.name = config.name
   panel.reactive.color = config.color
+  Utils.addColorRules(config.color)
   panel.reactive.iconSVG = config.iconSVG
   panel.reactive.iconIMG = config.iconIMG
   if (Utils.isTabsPanel(panel)) {
@@ -1089,6 +1090,7 @@ async function updateSidebar(newConfig?: T.SidebarConfig): Promise<void> {
       const r = panel.reactive
       r.name = panel.name
       r.color = panel.color
+      Utils.addColorRules(panel.color)
       r.iconSVG = panel.iconSVG
       r.iconIMG = panel.iconIMG
 
@@ -1844,6 +1846,7 @@ export function createTabsPanel(conf?: Partial<T.TabsPanelConfig>): T.TabsPanel 
 
   panel.reactive.name = panel.name
   panel.reactive.color = panel.color
+  Utils.addColorRules(panel.color)
   panel.reactive.iconSVG = panel.iconSVG
   panel.reactive.iconIMG = panel.iconIMG
   panel.reactive.newTabCtx = panel.newTabCtx
@@ -1892,6 +1895,7 @@ export function createBookmarksPanel(conf?: Partial<T.BookmarksPanelConfig>): T.
 
   panel.reactive.name = panel.name
   panel.reactive.color = panel.color
+  Utils.addColorRules(panel.color)
   panel.reactive.iconSVG = panel.iconSVG
   panel.reactive.iconIMG = panel.iconIMG
   panel.reactive.viewMode = panel.viewMode

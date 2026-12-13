@@ -103,3 +103,10 @@ export function setCustomColor(tabIds: ID[], color: string): void {
 
   Tabs.cacheTabsData()
 }
+
+/**
+ * Opens the system color picker; the tabs take the color picked
+ */
+export function pickCustomColor(tabIds: ID[]): void {
+  Utils.pickColor(Tabs.byId[tabIds[0]]?.customColor, color => setCustomColor(tabIds, color))
+}

@@ -2,6 +2,17 @@ import { describe, expect, test } from 'vitest'
 import * as Utils from './utils'
 import { PLACEHOLDER_URL } from 'src/defaults'
 
+describe('Utils.colorCode()', () => {
+  test('a color name, a custom color and anything else', () => {
+    expect(Utils.colorCode('blue')).toBe('#37adff')
+    expect(Utils.colorCode('#2A7fff')).toBe('#2A7fff')
+    expect(Utils.colorCode('#2a7f')).toBe('')
+    expect(Utils.colorCode('#2a7fffcc')).toBe('')
+    expect(Utils.colorCode('red; x: y')).toBe('')
+    expect(Utils.colorCode(undefined)).toBe('')
+  })
+})
+
 describe('Utils.createGroupUrl()', () => {
   test('just name', () => {
     const url = Utils.createGroupUrl('name')

@@ -24,6 +24,7 @@ export async function loadSidebarConfig() {
       else if (Utils.isBookmarksPanel(conf)) Utils.normalizeObject(conf, D.BOOKMARKS_PANEL_CONFIG)
       else if (Utils.isHistoryPanel(conf)) Utils.normalizeObject(conf, D.HISTORY_PANEL_CONFIG)
       else if (Utils.isSyncPanel(conf)) Utils.normalizeObject(conf, D.SYNC_PANEL_CONFIG)
+      Utils.addColorRules(conf.color)
     }
 
     reactive.panels = storage.sidebar.panels
@@ -87,6 +88,7 @@ export function updateSidebarConfig(newConfig?: T.SidebarConfig | null): void {
       else if (Utils.isBookmarksPanel(conf)) Utils.normalizeObject(conf, D.BOOKMARKS_PANEL_CONFIG)
       else if (Utils.isHistoryPanel(conf)) Utils.normalizeObject(conf, D.HISTORY_PANEL_CONFIG)
       else if (Utils.isSyncPanel(conf)) Utils.normalizeObject(conf, D.SYNC_PANEL_CONFIG)
+      Utils.addColorRules(conf.color)
     }
 
     reactive.panels = newConfig.panels

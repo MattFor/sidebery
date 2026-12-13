@@ -15,7 +15,7 @@
   @mousedown="onTabMouseDown($event, tab)"
   @mouseup.stop.prevent="onTabMouseUp($event, tab)")
   .container-mark(v-if="tab.containerIcon")
-  .color-layer(v-if="tab.customColor" :style="{ '--tab-color': RGB_COLORS[tab.customColor] }")
+  .color-layer(v-if="tab.customColor" :style="{ '--tab-color': Utils.colorCode(tab.customColor) }")
   .drop-down-btn(
     v-if="tab.isParent"
     @click="tab.toggleBranch"
@@ -43,7 +43,7 @@
 
 <script lang="ts" setup>
 import type { ItemInfo } from 'src/types'
-import { CONTAINER_ID, NOID, RGB_COLORS } from 'src/defaults'
+import { CONTAINER_ID, NOID } from 'src/defaults'
 import * as Snapshots from 'src/services/snapshots.fg'
 import * as Favicons from 'src/services/favicons.fg'
 import * as Utils from 'src/utils'

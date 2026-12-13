@@ -79,7 +79,7 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
         img: panel.iconIMG,
         badge: 'icon_move_badge',
         color: panel.color,
-        colorCode: D.RGB_COLORS[panel.color],
+        colorCode: Utils.colorCode(panel.color),
         onClick: () => {
           const items = Selection.getTabsInfo(true)
           const src = { windowId: Windows.id, panelId: probeTab.panelId, pinned: probeTab.pinned }
@@ -598,6 +598,17 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
         onClick: () => Tabs.setCustomColor(selected, color.value),
       })
     }
+
+    // any other color, from the system color picker
+    const custom = usedColor && !D.RGB_COLORS[usedColor] ? Utils.colorCode(usedColor) : ''
+    Utils.addColorRules(custom)
+    opts.push({
+      label: translate('colors.custom'),
+      color: custom || undefined,
+      colorCode: custom || undefined,
+      icon: custom ? 'circle_filled' : 'icon_dropper',
+      onClick: () => Tabs.pickCustomColor(selected),
+    })
 
     if (opts.length) return opts
   },

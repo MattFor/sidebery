@@ -49,6 +49,12 @@ While you drag, a line shows a drop between tabs. A frame shows the tab that the
 the separator or container that takes them. The top and the bottom third of a tab drop between
 tabs, and its middle nests.
 
+Tabs and panels take any color, not only the eight presets. "Custom color…" at the end of a tab's
+"Set color" menu opens the system color picker; the tab keeps the color picked as `#rrggbb`. The
+color row of a panel's settings ends with the same choice. The door reads and sets these colors
+like the named ones. Firefox's own container colors stay the browser's eight. A bookmark made from
+a tab with a custom color carries no color mark.
+
 ## Settings
 
 The fork adds six options to the settings page. The five switches are on by default, which is the

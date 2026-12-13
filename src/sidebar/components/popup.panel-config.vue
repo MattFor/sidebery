@@ -23,9 +23,10 @@
     .field
       .field-label {{translate('popup.common.color_label')}}
       SelectInput.input(
-        v-model:value="Popups.reactive.panelConfigPopup.config.color"
-        :opts="PANEL_COLOR_OPTS"
+        :value="Popups.reactive.panelConfigPopup.config.color"
+        :opts="colorOpts"
         :icon="'#' + Popups.reactive.panelConfigPopup.config.iconSVG"
+        @update:value="setColor"
       )
 
     .ctrls
@@ -42,7 +43,7 @@ import * as Utils from 'src/utils'
 import * as Popups from 'src/services/popups.fg'
 import { translate } from 'src/dict'
 import * as Sidebar from 'src/services/sidebar.fg'
-import { PANEL_ICON_OPTS, PANEL_COLOR_OPTS } from 'src/defaults'
+import { PANEL_ICON_OPTS, RGB_COLORS } from 'src/defaults'
 import * as SidebarConfig from 'src/services/sidebar-config'
 import * as Settings from 'src/services/settings'
 import TextInput from 'src/components/text-input.vue'
@@ -89,6 +90,22 @@ const iconsOpts = computed<T.InputOption[]>(() => {
   if (Utils.isBookmarksPanel(popup.config)) return BOOKMARKS_PANEL_ICON_OPTS
   return []
 })
+
+const colorOpts = computed(() =>
+  Utils.panelColorOpts(Popups.reactive.panelConfigPopup?.config.color)
+)
+
+function setColor(value: string): void {
+  const conf = Popups.reactive.panelConfigPopup?.config
+  if (!conf) return
+  if (RGB_COLORS[value]) conf.color = value
+  else {
+    Utils.pickColor(conf.color, color => {
+      Utils.addColorRules(color)
+      conf.color = color
+    })
+  }
+}
 
 function onTitleKD(e: KeyboardEvent): void {
   if (e.key === 'Enter') {

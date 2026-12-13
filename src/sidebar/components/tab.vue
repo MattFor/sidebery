@@ -118,7 +118,7 @@ import * as Tabs from 'src/services/tabs.fg'
 import * as Mouse from 'src/services/mouse.fg'
 import * as DnD from 'src/services/drag-and-drop.fg'
 import * as Search from 'src/services/search.fg'
-import { NOID, RGB_COLORS } from 'src/defaults'
+import { NOID } from 'src/defaults'
 import * as Utils from 'src/utils'
 import * as Logs from 'src/services/logs'
 import * as Preview from 'src/services/tabs.fg.preview'
@@ -138,7 +138,7 @@ const favSvgUseEl = useTemplateRef('favSvgUseEl')
 const flashFxEl = useTemplateRef('flashFxEl')
 
 const tabColor = computed<string>(() => {
-  if (tab.reactive.customColor) return RGB_COLORS[tab.customColor as string]
+  if (tab.reactive.customColor) return Utils.colorCode(tab.customColor)
   if (
     Settings.state.colorizeTabsBranches &&
     tab.reactive.branchColor &&

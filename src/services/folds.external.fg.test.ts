@@ -185,7 +185,10 @@ describe('The door for other extensions', () => {
       door({ type: 'sidebery-set', tabId: 3, color: 'red', title: 'Docs' }, {})
     ).resolves.toBe(true)
     await expect(door({ type: 'sidebery-set', tabId: 3, color: 'a b' }, {})).resolves.toBe(false)
+    // a custom color is kept as given
+    await expect(door({ type: 'sidebery-set', tabId: 4, color: '#2a7fff' }, {})).resolves.toBe(true)
     const tree = (await door({ type: 'sidebery-tree', windowId: 10 }, { id: 'other@ext' })) as any[]
+    expect(tree.find(n => n.id === 4)?.color).toBe('#2a7fff')
     expect(tree.find(n => n.id === 3)).toStrictEqual({
       id: 3,
       parentId: -1,
