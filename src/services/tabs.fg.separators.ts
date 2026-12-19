@@ -500,8 +500,8 @@ export interface HandOverOpts {
   /** the tabs leave their siblings: a group that goes whole loses its marks */
   leavesScope?: boolean
   /**
-   * with leavesScope, the tabs land together in one place: a container that goes whole keeps
-   * its marks there, with the groups inside it
+   * with leavesScope, the tabs land together in one place: a container or plain separator that
+   * goes whole keeps its marks there, with the groups inside it
    */
   keepWhole?: boolean
   how?: Map<ID, HandOver>
@@ -514,8 +514,8 @@ export interface HandOverOpts {
 /**
  * Tabs leave their groups (closed, pinned, unpinned, moved away). A group that keeps other tabs
  * stays: its head goes to its next tab, its end mark to the one before. A group that leaves
- * whole keeps its marks when it stays among the same siblings, or when it is a container that
- * moves to one place (keepWhole), and loses them otherwise.
+ * whole keeps its marks when it stays among the same siblings, or when it moves to one place
+ * (keepWhole), and loses them otherwise.
  */
 export function handOverSeps(tabs: T.Tab[], opts: HandOverOpts = {}): void {
   const marked = tabs.filter(t => t.seps || t.sepEnd)
@@ -543,12 +543,12 @@ function handOverIn(
   const heirs = opts.heirs?.length ? opts.heirs : undefined
   const boxEnds = new Map<T.Tab, number>()
   const groups = parse(sibs).groups
-  // containers that go whole to one place, and every group inside them
+  // groups that go whole to one place, and every group inside them
   const whole = new Set<Group>()
   if (opts.keepWhole) {
     for (const g of groups) {
       if (g.members.some(t => !gone.has(t.id))) continue
-      if ((g.box && g.end) || (g.outer && whole.has(g.outer))) whole.add(g)
+      if (!g.box || g.end || (g.outer && whole.has(g.outer))) whole.add(g)
     }
   }
   for (const g of groups) {
@@ -1277,8 +1277,9 @@ export function reseatGroups(snap: GroupsSnap | undefined): void {
 }
 
 /**
- * Containers (un)pinned whole by Sidebery's Pin and Unpin. The browser (un)pins their tabs one at
- * a time and each one hands its marks on, so their marks wait here until the last tab is done.
+ * Containers and plain separators (un)pinned whole by Sidebery's Pin and Unpin. The browser
+ * (un)pins their tabs one at a time and each one hands its marks on, so their marks wait here
+ * until the last tab is done.
  */
 type Lifted = { ids: ID[]; pinned: boolean; marks: Map<ID, { heads: T.SepHead[]; ends: number }> }
 let lifted: Lifted[] = []
@@ -1294,7 +1295,7 @@ export function liftWhole(tabs: T.Tab[], pinned: boolean): void {
     const whole = new Set<Group>()
     for (const g of parse(siblings(tab)).groups) {
       if (!g.members.every(t => ids.has(t.id))) continue
-      if ((g.box && g.end) || (g.outer && whole.has(g.outer))) whole.add(g)
+      if (!g.box || g.end || (g.outer && whole.has(g.outer))) whole.add(g)
     }
     // a group inside a whole one is whole too: its heads close each tab's list of heads
     for (const g of whole) {

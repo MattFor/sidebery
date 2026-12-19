@@ -848,7 +848,7 @@ describe('Dropping tabs onto pinned tabs', () => {
         expect(marks()).toStrictEqual(['5<Low>', '2<Box', '3>'])
       })
 
-      test('a whole container dropped into the panel keeps its frame; a plain separator does not', async () => {
+      test('a whole container or plain separator dropped into the panel keeps its frame or line', async () => {
         setup(position, [
           { id: 1, pinned: true, seps: [{ name: 'Dev', box: false }] },
           { id: 2, pinned: true, seps: [{ name: 'Box', box: true }] },
@@ -860,9 +860,22 @@ describe('Dropping tabs onto pinned tabs', () => {
         await drop([2, 3], overPanelEnd())
         expect([2, 3].map(id => Tabs.byId[id]?.pinned)).toStrictEqual([false, false])
         expect(marks()).toStrictEqual(['1<Dev', '2<Box', '3>'])
-        // Dev's group is 1 and 4 now: both go, and its line stays behind
+        // Dev's group is 1 and 4 now: both go, and its line goes with them
         await drop([1, 4], overPanelEnd())
-        expect(marks()).toStrictEqual(['2<Box', '3>'])
+        expect([1, 4].map(id => Tabs.byId[id]?.pinned)).toStrictEqual([false, false])
+        expect(marks()).toStrictEqual(['2<Box', '3>', '1<Dev'])
+      })
+
+      test('a plain separator whose tabs do not all move keeps its line in its place', async () => {
+        setup(position, [
+          { id: 1, pinned: true, seps: [{ name: 'Dev', box: false }] },
+          { id: 2, pinned: true },
+          { id: 3, pinned: true },
+          { id: 6 },
+        ])
+        await drop([1, 2], overPanelEnd())
+        expect([1, 2].map(id => Tabs.byId[id]?.pinned)).toStrictEqual([false, false])
+        expect(marks()).toStrictEqual(['3<Dev'])
       })
 
       test('the row of an inner head puts the tab in the inner container only', async () => {

@@ -1587,6 +1587,24 @@ describe('Separators and containers when the browser closes tabs', () => {
     expect(marks()).toStrictEqual(['3{In', '4}', '5{Out}'])
   })
 
+  test('a plain separator pinned or unpinned whole from the menu keeps its line', async () => {
+    Settings.state.pinnedTabsList = true
+    open([{ id: 1, pinned: true }, { id: 2 }, { id: 3 }, { id: 4, seps: [{ name: 'Next' }] }])
+    Tabs.setSeps(tab(2), [{ name: 'Line', box: false }])
+    pinLikeTheBrowser()
+    // Line holds 2 and 3, up to the next separator
+    Tabs.pinTabs([2, 3])
+    await flush()
+    expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 2, 3, 4])
+    expect([2, 3].map(id => tab(id).pinned)).toStrictEqual([true, true])
+    expect(marks()).toStrictEqual(['2<Line', '4<Next'])
+    Tabs.unpinTabs([2, 3])
+    await flush()
+    await vi.advanceTimersByTimeAsync(500)
+    expect([2, 3].map(id => tab(id).pinned)).toStrictEqual([false, false])
+    expect(marks().filter(m => m.startsWith('2'))).toStrictEqual(['2<Line'])
+  })
+
   test('a tab that comes back active into a folded container opens it', async () => {
     open([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }])
     Tabs.setSeps(tab(2), [{ name: 'Box', box: true, folded: true }])
