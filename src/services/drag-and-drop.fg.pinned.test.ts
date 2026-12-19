@@ -723,6 +723,25 @@ describe('Dropping tabs onto pinned tabs', () => {
         expect(marks()).toStrictEqual(['10<Out<In', '2>>', '6<Low>'])
       })
 
+      test('a group dropped into a group inside it changes nothing', async () => {
+        // Out holds 7 to 9, In holds 8
+        setup(position, [
+          { id: 1, pinned: true },
+          { id: 7, seps: [{ name: 'Out', box: true }] },
+          { id: 8, seps: [{ name: 'In', box: true }], sepEnd: 1 },
+          { id: 9, sepEnd: 1 },
+          { id: 10 },
+        ])
+        const was = marks()
+        await drop([7, 8, 9], overPanelSep(8, 0, 12))
+        expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 7, 8, 9, 10])
+        expect(marks()).toStrictEqual(was)
+        // nor at the end of that inner group: 8's lower edge
+        await drop([7, 8, 9], overPanel(97))
+        expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 7, 8, 9, 10])
+        expect(marks()).toStrictEqual(was)
+      })
+
       test('in the panel the top edge of a head row drops before that head', async () => {
         // Out and In start on 7, first in the panel
         const OUT = [

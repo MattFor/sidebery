@@ -40,12 +40,13 @@ the tabs of a new box stays inside it.
 "Take out of container" in a tab's menu removes the tab from the innermost box around it.
 
 Click a separator or a container's head to fold or open it. Right-click it to rename or remove it,
-or to add a separator above it. Drag its head to move all its tabs. Drop tabs on its head, or on
-the top edge of its first tab, to put them first in it; a folded one stays folded. The top edge of
-the head itself drops before the group. Drop a tab on the lower edge of a container's last tab to
-make it the last one. A container moved whole, to the pinned list, a section or the panel, keeps
-its frame. When the first or last tab of a group closes or is dragged away, the group stays: the
-tab beside it inside the group takes over its mark.
+or to add a separator above it. Drag its head to move all its tabs. A plain separator does not go
+to another list: its tabs go there without it. Drop tabs on its head, or on the top edge of its
+first tab, to put them first in it; a folded one stays folded. The top edge of the head itself
+drops before the group. Drop a tab on the lower edge of a container's last tab to make it the last
+one. A container moved whole, to the pinned list, a section or the panel, keeps its frame. When
+the first or last tab of a group closes or is dragged away, the group stays: the tab beside it
+inside the group takes over its mark.
 When a parent closes and its children move up, they take its place in its groups. A closed tab that
 is reopened in its place takes its marks back. A pinned tab reopened that way takes back its
 section rows still at the top of the panel. A reopened tab that is active opens the folded group

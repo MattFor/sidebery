@@ -1527,8 +1527,15 @@ export async function onDrop(e: DragEvent): Promise<void> {
     if (fromBookmarks) srcT = E.DragType.Bookmarks
   }
 
+  // fork: nor into a group, or onto the end of one, that the dragged tabs hold inside them
+  const dragged = new Set(dndItems.map(i => i.id))
+  const tops = dndItems.filter(i => !dragged.has(i.parentId ?? D.NOID))
+  const innerSep = sepDstId !== D.NOID && dragged.has(sepDstId) && sepDstId !== tops[0]?.id
+  const innerEnd =
+    endDstId !== D.NOID && dragged.has(endDstId) && endDstId !== tops[tops.length - 1]?.id
+
   // Stop if dst parent is included in dragged items
-  if (dst.parentId !== -1 && dndItems.some(i => i.id === dst.parentId)) {
+  if ((dst.parentId !== -1 && dndItems.some(i => i.id === dst.parentId)) || innerSep || innerEnd) {
     resetDragInfo()
     resetDragPointer()
     DnD.resetOther()
