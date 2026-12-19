@@ -742,6 +742,32 @@ describe('Dropping tabs onto pinned tabs', () => {
         expect(marks()).toStrictEqual(was)
       })
 
+      test('a tab dragged with the first tab of a container onto its head goes first in it', async () => {
+        setup(position, [
+          { id: 1, pinned: true },
+          { id: 7 },
+          { id: 8, seps: [{ name: 'Box', box: true }] },
+          { id: 9, sepEnd: 1 },
+          { id: 10 },
+        ])
+        await drop([7, 8], overPanelSep(8, 0, 12))
+        expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 7, 8, 9, 10])
+        expect(marks()).toStrictEqual(['7<Box', '9>'])
+      })
+
+      test('a tab dragged with the last tab of a container onto its lower edge goes last in it', async () => {
+        setup(position, [
+          { id: 1, pinned: true },
+          { id: 7 },
+          { id: 8, seps: [{ name: 'Box', box: true }] },
+          { id: 9, sepEnd: 1 },
+          { id: 10 },
+        ])
+        await drop([9, 10], overPanel(107))
+        expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 7, 8, 9, 10])
+        expect(marks()).toStrictEqual(['8<Box', '10>'])
+      })
+
       test('in the panel the top edge of a head row drops before that head', async () => {
         // Out and In start on 7, first in the panel
         const OUT = [

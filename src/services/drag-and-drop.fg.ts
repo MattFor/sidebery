@@ -727,6 +727,23 @@ function takeSeps(
   }
 }
 
+/**
+ * fork: whether a dragged tab holds the target head or end, and another dragged tab heads a group
+ * around it. An end counts only when that group goes on past it.
+ */
+function insideDragged(items: T.DragItem[], targetId: ID, end: boolean): boolean {
+  const target = Tabs.byId[targetId]
+  if (!target || !items.some(i => i.id === targetId)) return false
+  return items.some(i => {
+    const tab = Tabs.byId[i.id]
+    if (!tab?.seps || tab === target) return false
+    return tab.seps.some((_, at) => {
+      const members = Tabs.sepGroupTabs(tab, at)
+      return members.includes(target) && (!end || members[members.length - 1] !== target)
+    })
+  })
+}
+
 /** fork: which of its tab's heads a separator row is */
 function sepAtOf(el: HTMLElement): number {
   return +(el.getAttribute('data-dnd-sep') ?? 0) || 0
@@ -1527,12 +1544,9 @@ export async function onDrop(e: DragEvent): Promise<void> {
     if (fromBookmarks) srcT = E.DragType.Bookmarks
   }
 
-  // fork: nor into a group, or onto the end of one, that the dragged tabs hold inside them
-  const dragged = new Set(dndItems.map(i => i.id))
-  const tops = dndItems.filter(i => !dragged.has(i.parentId ?? D.NOID))
-  const innerSep = sepDstId !== D.NOID && dragged.has(sepDstId) && sepDstId !== tops[0]?.id
-  const innerEnd =
-    endDstId !== D.NOID && dragged.has(endDstId) && endDstId !== tops[tops.length - 1]?.id
+  // fork: nor into a group, or onto its end, that a group headed by another dragged tab holds
+  const innerSep = insideDragged(dndItems, sepDstId, false)
+  const innerEnd = insideDragged(dndItems, endDstId, true)
 
   // Stop if dst parent is included in dragged items
   if ((dst.parentId !== -1 && dndItems.some(i => i.id === dst.parentId)) || innerSep || innerEnd) {
