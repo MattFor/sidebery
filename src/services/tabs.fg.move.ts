@@ -122,6 +122,9 @@ export async function move(
   if (dstTab?.pinned && !dst.pinned) return
   if (!tabs.length) return
 
+  // fork: a drop notes the groups itself, before its own marks change
+  const groupsNote = dst.sepsDone ? undefined : Tabs.noteGroups(tabs)
+
   // fork: a tab that leaves its siblings leaves its separators and end marks to its groups;
   // one that moves among them leaves its groups too, and joins the groups where it lands
   const movedIds = new Set(tabsInfo.map(t => t.id))
@@ -190,6 +193,7 @@ export async function move(
       Tabs.updateTabsTree()
       Sidebar.recalcVisibleTabs()
     }
+    Tabs.colorJoined(groupsNote)
     Tabs.cacheTabsData()
 
     // Switch panel
@@ -343,6 +347,9 @@ export async function move(
       tab.reactive.customColor = tab.customColor = dstParent.customColor
     }
   }
+
+  // fork: tabs that land in a group they were not in take its color
+  Tabs.colorJoined(groupsNote)
 
   // Activate folded parent tab
   if (isActive && dstParent && dstParent.folded) {

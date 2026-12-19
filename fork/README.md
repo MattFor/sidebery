@@ -62,9 +62,24 @@ color row of a panel's settings ends with the same choice. The door reads and se
 like the named ones. Firefox's own container colors stay the browser's eight. A bookmark made from
 a tab with a custom color carries no color mark.
 
+A separator or container can have its own color: right-click its head and choose "Set color". Its
+name, arrow, line and frame take the color. Its tabs, with their branches, that have no color or
+had the group's old color take the new one; tabs with another color keep theirs. A tab dragged or
+moved into a group it was not in takes the color of the innermost such group that has one. A tab
+moved within its group, or a group moved whole, keeps its colors. A color set by another extension
+goes to the group only.
+
+"Sort tabs into groups" in a panel's menu, and "Sort into groups" in a tab's menu, put loose tabs
+under the tabs that hold their site. A loose tab is a top-level tab of the panel that is in no
+separator or container. Each tab in a group is a home for the sites of its branch. A loose tab goes
+last under the home that holds its site, preferring a home of that site itself, else its domain
+(`docs.github.com` goes where `github.com` is). Its branch goes with it, and it takes the home's
+color as any tab put under a parent does. A site that two homes hold alike stays where it is.
+Nothing moves by itself.
+
 ## Settings
 
-The fork adds six options to the settings page. The five switches are on by default, which is the
+The fork adds seven options to the settings page. The six switches are on by default, which is the
 behaviour described above.
 
 - General, "Let other extensions read and arrange the tab tree". Off, the door is closed: the
@@ -79,6 +94,8 @@ behaviour described above.
   container".
 - Tabs, Separators and containers, "Ask for a name when a separator or container is made". Off, a
   new head has no name until you choose "Rename" in its menu.
+- Tabs, Separators and containers, "Give a tab put in a separator or container the color of that
+  group". Off, a group still gets a color and shows it, and no tab changes color with it.
 - Drag and Drop, "Part of a tab, at its top and its bottom, where a drop goes between tabs (%)".
   The default is 33, the range is 10 to 45, and stock Sidebery uses 25. A higher value makes it
   easier to drop between tabs and harder to nest.
@@ -119,7 +136,8 @@ From another extension, with Sidebery's own id (`{3c078156-979c-498b-8990-85f798
 // every tab of the window in order: [{ id, parentId, folded, color, title, seps, sepEnds }]
 // (parentId -1 for none; color and title null when not set)
 // seps: the separators and containers that start on the tab, outermost first:
-//   [{ name, folded, box }], name '' for none, box true for a container, false for a separator
+//   [{ name, folded, box, color }], name '' for none, box true for a container, false for a
+//   separator, color a color name or #rrggbb, null for none
 // sepEnds: how many containers end on the tab; each end closes the innermost open container
 await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-tree', windowId })
 
@@ -136,7 +154,8 @@ await browser.runtime.sendMessage(SIDEBERY, {
 await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-fold', tabId, folded: true })
 
 // custom color and title, the groups that start on a tab, the containers that end on it;
-// null clears, a missing key leaves it as it is; a tab starts or ends 16 groups at most
+// null clears, a missing key leaves it as it is; a tab starts or ends 16 groups at most.
+// A head without a color key keeps the color of the head in its place when name and kind match.
 await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-set', tabId, color: 'red', title: 'Docs' })
 await browser.runtime.sendMessage(SIDEBERY, {
   type: 'sidebery-set',

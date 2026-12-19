@@ -8322,6 +8322,12 @@ url:github\\.com\\/.+\\/\\d+; title:(?<v>#\\d+); bg:#fff; fg:#000
   'settings.tabs_seps_name_on_create': {
     en: 'Ask for a name when a separator or container is made',
   },
+  'settings.tabs_seps_color': {
+    en: 'Give a tab put in a separator or container the color of that group',
+  },
+  'settings.tabs_seps_color_note': {
+    en: 'Set a group color from its head row. Tabs in the group with no color, or with its old color, take a new one.',
+  },
 }
 
 if (!window.translations) window.translations = setupPageTranslations

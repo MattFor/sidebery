@@ -539,6 +539,13 @@ section(ref="el")
       v-model:value="Settings.state.tabsSepsNameOnCreate"
       :default="DEFAULT_SETTINGS.tabsSepsNameOnCreate"
       @update:value="Settings.saveDebounced(150)")
+    ToggleField(
+      label="settings.tabs_seps_color"
+      :note="translate('settings.tabs_seps_color_note')"
+      dbg="tabsSepsColor"
+      v-model:value="Settings.state.tabsSepsColor"
+      :default="DEFAULT_SETTINGS.tabsSepsColor"
+      @update:value="Settings.saveDebounced(150)")
 
   .wrapper(ref="tabsColorEl")
     .sub-title: .text {{translate('settings.nav_settings_tabs_colorization')}}

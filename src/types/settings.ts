@@ -308,5 +308,6 @@ export interface SettingsState {
   tabsSepsAutoExpand: boolean
   tabsSepsCount: boolean
   tabsSepsNameOnCreate: boolean
+  tabsSepsColor: boolean
   dndEdgeSize: number
 }

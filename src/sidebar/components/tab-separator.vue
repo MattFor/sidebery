@@ -3,9 +3,10 @@
 .TabSep(
   :data-folded="!!folded"
   :data-box="!!box"
+  :data-colored="!!color"
   :data-drop-sep="DnD.reactive.dstSepId === tabId && DnD.reactive.dstSepAt === i"
   :title="name || ''"
-  :style="{ '--sep-x': x ?? 0, '--box-in': Math.max(0, (boxes?.length ?? 0) - 1), '--box-ends': Math.max(0, (ends ?? 0) - 1) }"
+  :style="{ '--sep-x': x ?? 0, '--box-in': Math.max(0, (boxes?.length ?? 0) - 1), '--box-ends': Math.max(0, (ends ?? 0) - 1), '--sep-color': color }"
   :draggable="!editing"
   @dragstart="onDragStart"
   @mousedown="onMouseDown"
@@ -16,7 +17,7 @@
     v-for="(b, k) in boxes"
     :key="k"
     :data-pos="b.pos"
-    :style="{ '--box-x': b.x, '--box-o': b.o, '--box-d': b.d }")
+    :style="{ '--box-x': b.x, '--box-o': b.o, '--box-d': b.d, '--box-c': b.c }")
   svg.sep-exp: use(href="#icon_expand")
   input.sep-input(
     v-if="editing"
@@ -47,6 +48,7 @@ import * as Selection from 'src/services/selection.fg'
 import * as DnD from 'src/services/drag-and-drop.fg'
 import * as Sidebar from 'src/services/sidebar.fg'
 import * as Windows from 'src/services/windows.fg'
+import { colorOpts } from 'src/services/menu.fg.options.tabs'
 import { DragType, DropType } from 'src/enums'
 import type { DragInfo, DragItem, Tab } from 'src/types'
 
@@ -64,6 +66,8 @@ const props = defineProps<{
   x?: number
   boxes?: Tabs.SepBox[]
   ends?: number
+  /** its group's color, as CSS */
+  color?: string
 }>()
 const inputEl = useTemplateRef('inputEl')
 const editing = computed(() => !!props.rowKey && Tabs.sepEdit.key === props.rowKey)
@@ -180,6 +184,15 @@ function onCtxMenu(e: MouseEvent): void {
         icon: 'icon_edit',
         inactive: !Tabs.canAddSep(tab, i),
         onClick: now(Tabs.addSep),
+      },
+      {
+        label: translate('menu.sep.color'),
+        icon: 'icon_dropper',
+        sub: colorOpts(
+          tab.seps?.[i]?.color ?? 'toolbar',
+          color => now((t, k) => Tabs.colorSep(t, k, color))(),
+          now(Tabs.pickSepColor)
+        ),
       },
       {
         label: translate(box ? 'menu.box.remove' : 'menu.sep.remove'),

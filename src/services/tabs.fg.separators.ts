@@ -11,6 +11,7 @@ import * as Sidebar from 'src/services/sidebar.fg'
 import * as Tabs from 'src/services/tabs.fg'
 import * as Selection from 'src/services/selection.fg'
 import * as Logs from 'src/services/logs'
+import * as Utils from 'src/utils'
 import { NOID } from 'src/defaults'
 
 export const SEP_NAME_MAX = 100
@@ -56,6 +57,8 @@ export interface SepBox {
   o: number
   /** how far its frame reaches below the row, in steps: frames that end together end one under the other */
   d: number
+  /** its color, as CSS */
+  c?: string
 }
 
 export interface SepRow {
@@ -79,6 +82,8 @@ export interface SepRow {
   boxes?: SepBox[]
   /** how many containers end on this row */
   ends?: number
+  /** a separator row: its group's color, as CSS */
+  color?: string
 }
 export type PinnedRow = SepRow
 
@@ -218,6 +223,7 @@ export function readMarks(m: T.SepMarks | undefined): { seps?: T.SepHead[]; sepE
       const head: T.SepHead = { name: h.name.slice(0, SEP_NAME_MAX) }
       if (h.folded === true) head.folded = true
       if (typeof h.box === 'boolean') head.box = h.box
+      if (sepColorOk(h.color)) head.color = h.color
       seps.push(head)
     }
   } else if (typeof m.sep === 'string') {
@@ -243,7 +249,10 @@ function sameHeads(a: T.SepHead[] | undefined, b: T.SepHead[] | undefined): bool
   if (a.length !== b.length) return false
   return a.every((h, i) => {
     const o = b[i]
-    return h === o || (h.name === o.name && !!h.folded === !!o.folded && h.box === o.box)
+    return (
+      h === o ||
+      (h.name === o.name && !!h.folded === !!o.folded && h.box === o.box && h.color === o.color)
+    )
   })
 }
 
@@ -415,6 +424,8 @@ export function withSeps(items: SepRow[], lvlOf: (tab: T.Tab) => number): SepRow
         const row: SepRow = { id: t.id, kind: 'sep', i: g.i, x: lvlOf(t), name: g.head.name }
         row.key = keyOf(g.head)
         if (g.box) row.box = true
+        const color = Utils.colorCode(g.head.color)
+        if (color) row.color = color
         if (g.head.folded) {
           row.folded = true
           row.count = 0
@@ -450,7 +461,10 @@ export function withSeps(items: SepRow[], lvlOf: (tab: T.Tab) => number): SepRow
       const pos: BoxPos = head ? (end ? 'solo' : 'top') : end ? 'end' : 'mid'
       // the frames that end here end one under the other, the outermost lowest
       const d = ending ? ending - 1 - (end ? u++ : 0) : 0
-      return { x: lvlOf(g.tab) - ox, pos, o: groups.length - 1 - k, d }
+      const box: SepBox = { x: lvlOf(g.tab) - ox, pos, o: groups.length - 1 - k, d }
+      const c = Utils.colorCode(g.head.color)
+      if (c) box.c = c
+      return box
     })
   }
   return out
@@ -796,6 +810,8 @@ function setHead(tab: T.Tab, i: number, patch: Partial<T.SepHead>): void {
   const head: T.SepHead = { name: patch.name ?? was.name }
   if ('folded' in patch ? patch.folded : was.folded) head.folded = true
   if (was.box !== undefined) head.box = was.box
+  const color = 'color' in patch ? patch.color : was.color
+  if (color) head.color = color
   setSeps(
     tab,
     tab.seps.map((h, k) => (k === i ? head : h))
@@ -1381,4 +1397,238 @@ export function hiddenBySep(tab: T.Tab): boolean {
     for (const g of parse(siblings(t)).of.get(t.id) ?? NO_GROUPS) if (g.head.folded) return true
   }
   return false
+}
+
+// Group colors
+// ---
+
+/** A color a head can hold: a color name or #rrggbb; 'toolbar' is no color */
+export function sepColorOk(color: unknown): color is string {
+  return typeof color === 'string' && color !== 'toolbar' && !!Utils.colorCode(color)
+}
+
+/** A tab and the tabs under it in the tree; a pinned tab's section too */
+function withBranch(root: T.Tab): T.Tab[] {
+  if (!root.isParent) return [root]
+  return Tabs.list.filter(t => t === root || Tabs.findAncestor(t, a => a === root))
+}
+
+/**
+ * A group's color. Its tabs, with their branches, that have no color or the group's old one
+ * take the new one. 'toolbar' takes the group's color away and leaves the tabs as they are.
+ */
+export function colorSep(tab: T.Tab, i: number, color: string): void {
+  const head = tab.seps?.[i]
+  if (!head) return
+  const next = sepColorOk(color) ? color : undefined
+  const old = head.color
+  if (next === old) return
+  const members = sepGroupTabs(tab, i)
+  setHead(tab, i, { color: next })
+  if (!next || !Settings.state.tabsSepsColor) return
+  const ids: ID[] = []
+  for (const m of members) {
+    for (const t of withBranch(m)) {
+      if (!t.customColor || t.customColor === old) ids.push(t.id)
+    }
+  }
+  if (ids.length) Tabs.setCustomColor(ids, next)
+}
+
+/** Opens the system color picker for a group's color */
+export function pickSepColor(tab: T.Tab, i: number): void {
+  const key = tab.seps?.[i] && keyOf(tab.seps[i])
+  Utils.pickColor(tab.seps?.[i]?.color, color => {
+    // the head may be on another tab by the time a color is picked
+    for (const t of Tabs.list) {
+      const k = t.seps?.findIndex(h => keyOf(h) === key) ?? -1
+      if (k !== -1) return colorSep(t, k, color)
+    }
+  })
+}
+
+/** The groups tabs are in before a move: the tokens of their heads */
+export type GroupsNote = Map<T.Tab, Set<object>>
+
+export function noteGroups(tabs: Iterable<T.Tab>): GroupsNote | undefined {
+  if (!Settings.state.tabsSepsColor) return
+  const all = [...tabs]
+  const ids = new Set(all.map(t => t.id))
+  const tops = all.filter(t => !ids.has(t.parentId))
+  if (!tops.length) return
+  const note: GroupsNote = new Map()
+  for (const some of byScope(tops).values()) {
+    const sibs = siblings(some[0])
+    const of = sibs.some(t => t.seps) ? parse(sibs).of : undefined
+    for (const t of some) {
+      note.set(t, new Set((of?.get(t.id) ?? NO_GROUPS).map(g => tokenOf(g.head))))
+    }
+  }
+  return note
+}
+
+/**
+ * After a move made in the sidebar: a tab that is now in a group it was not in takes the color
+ * of the innermost such group that has one, with its branch. Moves from other extensions,
+ * restores and undo do not come here.
+ */
+export function colorJoined(note: GroupsNote | undefined): void {
+  if (!note || !Settings.state.tabsSepsColor) return
+  const parsed = new Map<string, Parsed>()
+  const byColor = new Map<string, ID[]>()
+  for (const [t, was] of note) {
+    if (Tabs.byId[t.id] !== t) continue
+    const scope = scopeOf(t)
+    let p = parsed.get(scope)
+    if (!p) parsed.set(scope, (p = parse(siblings(t))))
+    const groups = p.of.get(t.id) ?? NO_GROUPS
+    let color: string | undefined
+    // a group the tab was in already, and the ones around it, give no color
+    for (let k = groups.length - 1; k >= 0 && !was.has(tokenOf(groups[k].head)); k--) {
+      color = groups[k].head.color
+      if (color) break
+    }
+    if (!color) continue
+    const ids = byColor.get(color) ?? []
+    for (const b of withBranch(t)) if (b.customColor !== color) ids.push(b.id)
+    byColor.set(color, ids)
+  }
+  for (const [color, ids] of byColor) if (ids.length) Tabs.setCustomColor(ids, color)
+}
+
+// Sorting into groups
+// ---
+
+/** A tab's site: its host without www. */
+function siteOf(tab: T.Tab): string {
+  if (!/^https?:\/\//.test(tab.url)) return ''
+  return Utils.getHostname(tab.url)
+    .replace(/^www\./, '')
+    .toLowerCase()
+}
+
+const SHORT_SLD = new Set(['co', 'com', 'net', 'org', 'gov', 'edu', 'ac'])
+
+/** A site's domain: example.com for docs.example.com, example.co.uk for a.example.co.uk */
+function domainOf(site: string): string {
+  if (!site || /^[\d.]+(:\d+)?$/.test(site) || site.includes('[')) return site
+  const parts = site.replace(/:\d+$/, '').split('.')
+  if (parts.length <= 2) return parts.join('.')
+  const short = parts[parts.length - 1].length === 2 && SHORT_SLD.has(parts[parts.length - 2])
+  return parts.slice(short ? -3 : -2).join('.')
+}
+
+/** The tabs that lie in a group, in any list */
+function groupedIds(): Set<ID> {
+  const ids = new Set<ID>()
+  for (const sibs of byScope(Tabs.list).values()) {
+    if (!sibs.some(t => t.seps)) continue
+    for (const [id, groups] of parse(sibs).of) if (groups.length) ids.add(id)
+  }
+  return ids
+}
+
+type Counts = Map<string, Map<T.Tab, number>>
+
+function count(map: Counts, key: string, home: T.Tab): void {
+  let homes = map.get(key)
+  if (!homes) map.set(key, (homes = new Map()))
+  homes.set(home, (homes.get(home) ?? 0) + 1)
+}
+
+/** The home that holds most tabs of a site, those of the site itself first; none on a tie */
+function bestHome(homes: Map<T.Tab, number> | undefined, own: (home: T.Tab) => boolean) {
+  if (!homes) return
+  let list = [...homes.keys()]
+  const owners = list.filter(own)
+  if (owners.length) list = owners
+  let best: T.Tab | undefined
+  let most = 0
+  let tie = false
+  for (const home of list) {
+    const n = homes.get(home) ?? 0
+    if (n > most) [best, most, tie] = [home, n, false]
+    else if (n === most) tie = true
+  }
+  return tie ? undefined : best
+}
+
+/**
+ * Where sorting puts the tabs: each tab in a group is a home for the sites in its branch. A
+ * top-level tab of a panel, in no group, goes under the home that holds its site, else its
+ * domain. A site in two homes alike stays where it is.
+ */
+export function sortPlan(ids: Iterable<ID>): Map<T.Tab, T.Tab[]> {
+  const plan = new Map<T.Tab, T.Tab[]>()
+  if (!Settings.state.tabsTree) return plan
+  const grouped = groupedIds()
+  const loose: T.Tab[] = []
+  for (const id of ids) {
+    const t = Tabs.byId[id]
+    if (!t || t.pinned || t.parentId !== NOID || grouped.has(t.id) || !siteOf(t)) continue
+    loose.push(t)
+  }
+  if (!loose.length || !grouped.size) return plan
+
+  const bySite: Counts = new Map()
+  const byDomain: Counts = new Map()
+  const homeSite = new Map<T.Tab, string>()
+  for (const t of Tabs.list) {
+    const home = grouped.has(t.id) ? t : Tabs.findAncestor(t, a => grouped.has(a.id))
+    const site = home && siteOf(t)
+    if (!home || !site) continue
+    count(bySite, site, home)
+    count(byDomain, domainOf(site), home)
+    if (t === home) homeSite.set(home, site)
+  }
+
+  loose.sort((a, b) => a.index - b.index)
+  for (const t of loose) {
+    const site = siteOf(t)
+    const domain = domainOf(site)
+    const home =
+      bestHome(bySite.get(site), h => homeSite.get(h) === site) ??
+      bestHome(byDomain.get(domain), h => domainOf(homeSite.get(h) ?? '') === domain)
+    if (!home) continue
+    const tabs = plan.get(home)
+    if (tabs) tabs.push(t)
+    else plan.set(home, [t])
+  }
+  return plan
+}
+
+/** Puts the tabs, with their branches, last under their homes; returns how many moved */
+export async function sortIntoGroups(ids: Iterable<ID>): Promise<number> {
+  const plan = sortPlan(ids)
+  let moved = 0
+  for (const [home, tabs] of plan) {
+    if (Tabs.byId[home.id] !== home) continue
+    const items: T.ItemInfo[] = []
+    for (const t of tabs) {
+      for (const b of withBranch(t)) {
+        items.push({ id: b.id, parentId: b === t ? NOID : b.parentId, panelId: b.panelId })
+      }
+    }
+    // a home of the pinned list keeps its section in the panel, after the pinned tabs
+    const branch = withBranch(home)
+    const last = branch[branch.length - 1]
+    let panelId = home.panelId
+    let index = last.index + 1
+    if (last.pinned) {
+      let panel = Sidebar.panelsById[home.panelId]
+      if (Settings.state.pinnedTabsPosition !== 'panel' || !Utils.isTabsPanel(panel)) {
+        panel = Sidebar.panelsById[tabs[0].panelId]
+      }
+      if (!Utils.isTabsPanel(panel)) continue
+      panelId = panel.id
+      index = panel.startTabIndex
+    }
+    // the active tab stays in sight: a folded home opens for it
+    if (home.folded && items.some(it => Tabs.byId[it.id]?.active)) Tabs.expTabsBranch(home.id)
+    await Tabs.move(items, {}, { panelId, parentId: home.id, index }).catch(err => {
+      Logs.err('Tabs.sortIntoGroups: Cannot move tabs', err)
+    })
+    moved += tabs.length
+  }
+  return moved
 }

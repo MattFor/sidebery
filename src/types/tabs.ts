@@ -107,6 +107,8 @@ export interface SepHead {
   name: string
   folded?: boolean
   box?: boolean
+  /** a color name or #rrggbb; a tab put in the group takes it */
+  color?: string
 }
 
 /** fork: the marks as they are stored and passed on; sep and sepFolded are the 5.7.0.913 form */

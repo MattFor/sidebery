@@ -1125,6 +1125,269 @@ describe('Separators and containers', () => {
     })
   })
 
+  describe('group colors', () => {
+    const colors = (...ids: ID[]) => ids.map(id => tab(id).customColor)
+    const sepColors = () =>
+      (tabsPanel().reactive.sepRows ?? []).filter(r => r.kind === 'sep').map(r => r.color)
+    // A move as the menu and the keys make it: the tabs with their branches, before a tab
+    async function moveTo(ids: ID[], before: ID | undefined, parentId: ID = D.NOID) {
+      const items = ids.map(id => ({ id, parentId: tab(id).parentId, panelId: 'p1' }))
+      const index = before === undefined ? Tabs.list.length : tab(before).index
+      await Tabs.move(items, {}, { panelId: 'p1', index, parentId })
+    }
+
+    test('a group color goes to its tabs that have none or its old one', () => {
+      setup([
+        { id: 10 },
+        { id: 11, customColor: 'red' },
+        { id: 12 },
+        { id: 13, parentId: 12 },
+        { id: 14 },
+      ])
+      box(10, 12, 'Box')
+      Tabs.colorSep(tab(10), 0, 'blue')
+      expect(tab(10).seps?.[0].color).toBe('blue')
+      expect(colors(10, 11, 12, 13, 14)).toStrictEqual(['blue', 'red', 'blue', 'blue', undefined])
+      expect(sepColors()).toStrictEqual([D.RGB_COLORS.blue])
+
+      Tabs.colorSep(tab(10), 0, '#2a7fff')
+      expect(colors(10, 11, 12, 13)).toStrictEqual(['#2a7fff', 'red', '#2a7fff', '#2a7fff'])
+      expect(sepColors()).toStrictEqual(['#2a7fff'])
+
+      // none takes the color off the group and leaves its tabs
+      Tabs.colorSep(tab(10), 0, 'toolbar')
+      expect(tab(10).seps?.[0].color).toBeUndefined()
+      expect(colors(10, 12)).toStrictEqual(['#2a7fff', '#2a7fff'])
+      expect(sepColors()).toStrictEqual([undefined])
+    })
+
+    test('with the option off a group gets a color and its tabs keep theirs', async () => {
+      setup([{ id: 10 }, { id: 11 }, { id: 12 }])
+      Settings.state.tabsSepsColor = false
+      box(10, 11, 'Box')
+      Tabs.colorSep(tab(10), 0, 'blue')
+      expect(tab(10).seps?.[0].color).toBe('blue')
+      expect(colors(10, 11)).toStrictEqual([undefined, undefined])
+      await moveTo([12], 11)
+      expect(colors(12)).toStrictEqual([undefined])
+    })
+
+    test('saved data keeps a group color; one that cannot be drawn is dropped', () => {
+      const read = Tabs.readMarks({
+        seps: [
+          { name: 'A', box: true, color: 'blue' },
+          { name: 'B', box: false, color: '#00AA11' },
+          { name: 'C', color: 'url(x)' } as SepHead,
+        ],
+      })
+      expect(read.seps).toStrictEqual([
+        { name: 'A', box: true, color: 'blue' },
+        { name: 'B', box: false, color: '#00AA11' },
+        { name: 'C' },
+      ])
+    })
+
+    test('a tab moved into a colored group takes its color, with its branch', async () => {
+      setup([
+        { id: 10 },
+        { id: 11 },
+        { id: 12 },
+        { id: 13, customColor: 'green' },
+        { id: 14, parentId: 13 },
+      ])
+      box(10, 11, 'Box')
+      Tabs.colorSep(tab(10), 0, 'blue')
+      await moveTo([13, 14], 11)
+      expect(Tabs.list.slice(-5).map(t => t.id)).toStrictEqual([10, 13, 14, 11, 12])
+      expect(marks()).toStrictEqual(['10{Box', '11}'])
+      expect(colors(13, 14)).toStrictEqual(['blue', 'blue'])
+      // and out again: it keeps the color, and the group keeps its own
+      await moveTo([13, 14], undefined)
+      expect(colors(13, 14, 10)).toStrictEqual(['blue', 'blue', 'blue'])
+    })
+
+    test('a tab moved within its group, or a whole group moved, keeps its color', async () => {
+      setup([{ id: 10 }, { id: 11 }, { id: 12 }, { id: 20 }])
+      box(10, 12, 'Box')
+      Tabs.colorSep(tab(10), 0, 'blue')
+      Tabs.setCustomColor([11], 'red')
+      await moveTo([11], 10)
+      expect(marks()).toStrictEqual(['11{Box', '12}'])
+      expect(colors(11)).toStrictEqual(['red'])
+      await moveTo([11, 10, 12], undefined)
+      expect(Tabs.list.slice(-4).map(t => t.id)).toStrictEqual([20, 11, 10, 12])
+      expect(marks()).toStrictEqual(['11{Box', '12}'])
+      expect(colors(11, 10, 12, 20)).toStrictEqual(['red', 'blue', 'blue', undefined])
+    })
+
+    test('the innermost colored group it was not in gives the color', async () => {
+      setup([{ id: 10 }, { id: 11 }, { id: 12 }, { id: 13 }, { id: 20 }, { id: 21 }])
+      box(10, 13, 'Out')
+      box(11, 12, 'In')
+      Tabs.colorSep(tab(10), 0, 'blue')
+      Tabs.setCustomColor([13], 'red')
+      // 13 was in Out: going into In, which has no color, it keeps its own
+      await moveTo([13], 12)
+      expect(colors(13)).toStrictEqual(['red'])
+      // 20 was in neither: In has no color, so Out gives it
+      await moveTo([20], 12)
+      expect(colors(20)).toStrictEqual(['blue'])
+      Tabs.colorSep(tab(11), 0, 'yellow')
+      await moveTo([21], 12)
+      expect(colors(21)).toStrictEqual(['yellow'])
+    })
+
+    test('a tab pinned or moved into a colored container in the pinned list takes its color', async () => {
+      setup()
+      box(1, 2, 'Pins')
+      Tabs.colorSep(tab(1), 0, 'blue')
+      const pinTo = async (id: ID, before: ID) => {
+        const items = [{ id, parentId: tab(id).parentId, panelId: 'p1' }]
+        const dst = { panelId: 'p1', index: tab(before).index, parentId: D.NOID, pinned: true }
+        await Tabs.move(items, {}, dst)
+      }
+      // within the pinned list
+      await pinTo(4, 2)
+      expect(marks()).toStrictEqual(['1{Pins', '2}'])
+      expect(colors(4)).toStrictEqual(['blue'])
+      // from the panel
+      await pinTo(8, 2)
+      expect(tab(8).pinned).toBe(true)
+      expect(Tabs.list.slice(0, 4).map(t => t.id)).toStrictEqual([1, 4, 8, 2])
+      expect(colors(8)).toStrictEqual(['blue'])
+      expect(colors(3, 5)).toStrictEqual([undefined, undefined])
+    })
+
+    test('a tab dropped on the head row of a colored group takes its color', async () => {
+      setup([{ id: 10 }, { id: 11 }, { id: 12 }])
+      box(10, 11, 'Box')
+      Tabs.colorSep(tab(10), 0, 'blue')
+      // as moveSeps and takeSeps do around the move of a drop on the head row
+      const note = Tabs.noteGroups([tab(12)])
+      await Tabs.move(
+        [{ id: 12, parentId: D.NOID, panelId: 'p1' }],
+        {},
+        {
+          panelId: 'p1',
+          index: tab(10).index,
+          parentId: D.NOID,
+          sepsDone: true,
+        }
+      )
+      expect(colors(12)).toStrictEqual([undefined])
+      Tabs.takeHeads(tab(12), tab(10))
+      Tabs.colorJoined(note)
+      expect(marks()).toStrictEqual(['12{Box', '11}'])
+      expect(colors(12)).toStrictEqual(['blue'])
+    })
+
+    test('the door reads and sets group colors; a head with no color key keeps its color', async () => {
+      setup()
+      setupExternalFolds()
+      const door = listener as Listener
+      box(2, 3, 'Box')
+      Tabs.colorSep(tab(2), 0, 'blue')
+      const tree = (await door({ type: 'sidebery-tree', windowId: 10 }, {})) as any[]
+      expect(tree.find(t => t.id === 2).seps).toStrictEqual([
+        { name: 'Box', folded: false, box: true, color: 'blue' },
+      ])
+      sep(4, 'Plain')
+      const tree2 = (await door({ type: 'sidebery-tree', windowId: 10 }, {})) as any[]
+      expect(tree2.find(t => t.id === 4).seps[0].color).toBeNull()
+
+      const set = (seps: unknown) => door({ type: 'sidebery-set', tabId: 2, seps }, {})
+      // door v5 says nothing of colors
+      await expect(set([{ name: 'Box', folded: true, box: true }])).resolves.toBe(true)
+      expect(tab(2).seps).toStrictEqual([{ name: 'Box', folded: true, box: true, color: 'blue' }])
+      // another head in that place does not take it
+      await expect(set([{ name: 'Other', box: true }])).resolves.toBe(true)
+      expect(tab(2).seps).toStrictEqual([{ name: 'Other', box: true }])
+      await expect(set([{ name: 'Box', box: true, color: '#00aa11' }])).resolves.toBe(true)
+      expect(tab(2).seps?.[0].color).toBe('#00aa11')
+      // a color from the door does not go to the tabs: the other machine sends their colors
+      expect(tab(3).customColor).toBe('blue')
+      await expect(set([{ name: 'Box', box: true, color: null }])).resolves.toBe(true)
+      expect(tab(2).seps).toStrictEqual([{ name: 'Box', box: true }])
+      await expect(set([{ name: 'Box', box: true, color: 'url(x)' }])).resolves.toBe(false)
+      await expect(set([{ name: 'Box', box: true, color: 3 }])).resolves.toBe(false)
+    })
+  })
+
+  describe('sorting into groups', () => {
+    // Pinned github, proton (with a github child) and crates in the container Forges; pinned
+    // gitlab outside it; panel tabs from `more`
+    function sortSetup(more: Partial<Tab>[]) {
+      addMTab({ id: 1, pinned: true, url: 'https://github.com/MattFor' })
+      addMTab({ id: 2, pinned: true, url: 'https://mail.proton.me/' })
+      addMTab({ id: 3, pinned: true, url: 'https://crates.io/' })
+      addMTab({ id: 4, pinned: true, url: 'https://gitlab.com/' })
+      addMTab({ id: 5, parentId: 2, url: 'https://github.com/x/y' })
+      for (const t of more) addMTab(t)
+      recalc()
+      Tabs.setReady(true)
+      box(1, 3, 'Forges')
+    }
+    const homes = (plan: Map<Tab, Tab[]>) =>
+      [...plan].map(([home, tabs]) => [home.id, tabs.map(t => t.id)])
+    const panelIds = () => tabsPanel().tabs.map(t => t.id)
+
+    test('a loose tab goes under the tab in a group that holds its site, else its domain', () => {
+      sortSetup([
+        { id: 20, url: 'https://github.com/a' },
+        { id: 21, url: 'https://www.crates.io/b' },
+        { id: 22, url: 'https://docs.github.com/c' },
+        { id: 23, url: 'https://example.org/' },
+        { id: 24, url: 'about:blank' },
+        { id: 25, url: 'https://gitlab.com/d' },
+      ])
+      // github: tab 1 holds the site itself, tab 2 only has a child of it
+      expect(homes(Tabs.sortPlan(panelIds()))).toStrictEqual([
+        [1, [20, 22]],
+        [3, [21]],
+      ])
+    })
+
+    test('a site that two homes hold alike stays where it is', () => {
+      sortSetup([{ id: 20, url: 'https://news.example.com/' }])
+      tab(1).url = 'https://a.example.com/'
+      tab(3).url = 'https://b.example.com/'
+      expect(homes(Tabs.sortPlan(panelIds()))).toStrictEqual([])
+      expect(homes(Tabs.sortPlan([20]))).toStrictEqual([])
+    })
+
+    test('tabs in groups, children and pinned tabs are not sorted', () => {
+      sortSetup([
+        { id: 20, url: 'https://github.com/a' },
+        { id: 21, parentId: 20, url: 'https://github.com/b' },
+        { id: 22, url: 'https://example.net/c' },
+      ])
+      sep(22, 'Mine')
+      expect(homes(Tabs.sortPlan([4, 5, 21, 22, 1]))).toStrictEqual([])
+      expect(homes(Tabs.sortPlan([20, 21]))).toStrictEqual([[1, [20]]])
+    })
+
+    test('sorting nests the tabs with their branches last under their homes', async () => {
+      sortSetup([
+        { id: 20, url: 'https://github.com/a' },
+        { id: 21, parentId: 20, url: 'https://example.org/' },
+        { id: 22, url: 'https://crates.io/b' },
+        { id: 23, url: 'https://github.com/c' },
+      ])
+      Tabs.setCustomColor([1], 'green')
+      await expect(Tabs.sortIntoGroups(panelIds())).resolves.toBe(3)
+      expect([20, 21, 22, 23].map(id => tab(id).parentId)).toStrictEqual([1, 20, 3, 1])
+      expect(Tabs.list.filter(t => !t.pinned).map(t => t.id)).toStrictEqual([22, 20, 21, 23, 5])
+      // the home's color, as for any tab put under a parent
+      expect([20, 21, 23, 22].map(id => tab(id).customColor)).toStrictEqual([
+        'green',
+        'green',
+        'green',
+        undefined,
+      ])
+      expect(homes(Tabs.sortPlan(panelIds()))).toStrictEqual([])
+    })
+  })
+
   describe('a closed tab that comes back', () => {
     test('it takes its separator back, past tabs closed with it', () => {
       setup()

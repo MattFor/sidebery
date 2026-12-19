@@ -640,6 +640,11 @@ interface SepKept {
   ends: number
 }
 
+/** fork: the tabs of dragged items that are in this window */
+function draggedTabs(items: T.DragItem[]): T.Tab[] {
+  return items.map(i => Tabs.byId[i.id]).filter((t): t is T.Tab => !!t)
+}
+
 /**
  * fork: a separator stays where it is when the tab under it is dragged away; it goes to the next
  * tab of its group. A drop under its own separator, or just below itself, keeps the tab first.
@@ -1632,12 +1637,15 @@ export async function onDrop(e: DragEvent): Promise<void> {
     const moves = DnD.dropMode !== 'copy' && !reopenNeeded && srcWinId === Windows.id
     // fork: the head of the separator row the drop aimed at, before any head changes its tab
     const sepHead = Tabs.byId[sepDstId]?.seps?.[sepAt]
+    const groupsNote = moves ? Tabs.noteGroups(draggedTabs(dndItems)) : undefined
     const sepKept = moves ? moveSeps(dndItems, dst, sepDstId, sepAt, endDstId) : []
     if (moves) dst.sepsDone = true
     if (DnD.dropMode === 'copy') await Tabs.open(dndItems, dst)
     else if (reopenNeeded) await Tabs.reopen(dndItems, dst)
     else await Tabs.move(pinsTree ? withoutPinnedBranch(dndItems) : dndItems, src, dst)
     if (moves) takeSeps(dndItems, sepDstId, sepHead, endDstId, sepKept)
+    // a tab dropped into a group it was not in takes its color
+    Tabs.colorJoined(groupsNote)
   }
 
   // Tabs to bookmarks

@@ -65,7 +65,7 @@ function tree() {
     folded: t.folded,
     color: t.customColor ?? null,
     title: t.customTitle ?? null,
-    seps: (t.seps ?? []).map(h => ({ ...h, folded: !!h.folded })),
+    seps: (t.seps ?? []).map(h => ({ ...h, folded: !!h.folded, color: h.color ?? null })),
     sepEnds: t.sepEnd ?? 0,
     // the form of door v4: the outermost head, and whether a container ends here
     sep: t.seps?.[0]?.name ?? null,
@@ -74,18 +74,28 @@ function tree() {
   }))
 }
 
-/** A list of heads from another extension, or undefined when it is not one */
-function headsFrom(v: unknown): T.SepHead[] | undefined {
+/**
+ * A list of heads from another extension, or undefined when it is not one. A head with no color
+ * key (door v5) keeps the color of the head in its place when name and kind match; null takes
+ * the color away.
+ */
+function headsFrom(v: unknown, was: T.SepHead[] = []): T.SepHead[] | undefined {
   if (v === null) return []
   if (!Array.isArray(v) || v.length > Tabs.SEP_DEPTH_MAX) return
   const heads: T.SepHead[] = []
-  for (const h of v as { name?: unknown; folded?: unknown; box?: unknown }[]) {
+  const list = v as { name?: unknown; folded?: unknown; box?: unknown; color?: unknown }[]
+  for (const [k, h] of list.entries()) {
     if (!h || typeof h.name !== 'string' || h.name.length > Tabs.SEP_NAME_MAX) return
     if (h.folded !== undefined && typeof h.folded !== 'boolean') return
     if (h.box !== undefined && typeof h.box !== 'boolean') return
+    if (h.color !== undefined && h.color !== null && !Tabs.sepColorOk(h.color)) return
     const head: T.SepHead = { name: h.name }
     if (h.folded) head.folded = true
     if (h.box !== undefined) head.box = h.box
+    const old = was[k]
+    const same = old && old.name === head.name && (old.box ?? head.box) === (head.box ?? old.box)
+    const color = h.color === undefined ? (same ? old.color : undefined) : h.color
+    if (typeof color === 'string') head.color = color
     heads.push(head)
   }
   return heads
@@ -166,7 +176,7 @@ async function arrange(raw: unknown): Promise<boolean> {
 
 function set(msg: DoorMessage, tab: T.Tab): boolean {
   const { color, title, sep, sepFolded, sepEnd, sepEnds } = msg
-  const heads = msg.seps === undefined ? undefined : headsFrom(msg.seps)
+  const heads = msg.seps === undefined ? undefined : headsFrom(msg.seps, tab.seps)
   const badColor =
     color !== undefined &&
     color !== null &&

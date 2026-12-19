@@ -17,7 +17,8 @@
         :box="row.box"
         :x="row.x"
         :boxes="row.boxes"
-        :ends="row.ends")
+        :ends="row.ends"
+        :color="row.color")
       TabComponent(
         v-else
         :tabId="row.id"

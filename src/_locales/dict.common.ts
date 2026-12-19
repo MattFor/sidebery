@@ -2001,6 +2001,15 @@ export const commonTranslations: Translations = {
   'menu.box.remove': {
     en: 'Remove container',
   },
+  'menu.sep.color': {
+    en: 'Set color',
+  },
+  'menu.tab.sort_into_groups': {
+    en: 'Sort into groups',
+  },
+  'menu.tabs_panel.sort_into_groups': {
+    en: 'Sort tabs into groups',
+  },
   'menu.tab.unpin': {
     en: 'Unpin',
     de: 'Lösen',

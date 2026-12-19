@@ -37,7 +37,7 @@
     v-for="(b, i) in boxes"
     :key="i"
     :data-pos="b.pos"
-    :style="{ '--box-x': b.x, '--box-o': b.o, '--box-d': b.d }")
+    :style="{ '--box-x': b.x, '--box-o': b.o, '--box-d': b.d, '--box-c': b.c }")
   .body
     .color-layer(v-if="tabColor" :style="{ '--tab-color': tabColor }")
     .flash-fx(ref="flashFxEl")

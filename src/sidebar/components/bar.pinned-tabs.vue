@@ -28,7 +28,8 @@
         :box="row.box"
         :x="row.x"
         :boxes="row.boxes"
-        :ends="row.ends")
+        :ends="row.ends"
+        :color="row.color")
     div(
       v-else
       :class="row.kind === 'branch' ? 'branch-tab' : 'tab-wrapper'"

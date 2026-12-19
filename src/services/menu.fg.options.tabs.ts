@@ -16,6 +16,35 @@ import * as TabsSorting from 'src/services/tabs.fg.sorting'
 import * as TabsSync from 'src/services/tabs.fg.sync'
 import * as TabLayouts from 'src/services/tab-layouts.fg'
 
+/** fork: the entries of a "Set color" menu: the color names, then any color from the picker */
+export function colorOpts(
+  used: string | undefined,
+  set: (color: string) => void,
+  pick: () => void
+): MenuOption[] {
+  const opts: MenuOption[] = []
+  for (const color of D.COLOR_OPTS) {
+    if (used && used === color.color) continue
+    opts.push({
+      label: translate('colors.' + color.color),
+      color: color.color,
+      colorCode: D.RGB_COLORS[color.color],
+      icon: color.value === 'toolbar' ? 'icon_none' : 'circle_filled',
+      onClick: () => set(color.value),
+    })
+  }
+  const custom = used && !D.RGB_COLORS[used] ? Utils.colorCode(used) : ''
+  Utils.addColorRules(custom)
+  opts.push({
+    label: translate('colors.custom'),
+    color: custom || undefined,
+    colorCode: custom || undefined,
+    icon: custom ? 'circle_filled' : 'icon_dropper',
+    onClick: pick,
+  })
+  return opts
+}
+
 export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | undefined> = {
   undoRmTab: () => ({
     label: translate('menu.tab.undo'),
@@ -311,6 +340,15 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
         },
       })
     }
+    if (Tabs.sortPlan(ids).size) {
+      opts.push({
+        label: translate('menu.tab.sort_into_groups'),
+        icon: 'icon_sort_url_asc',
+        onClick: () => {
+          Tabs.sortIntoGroups(ids).catch(err => Logs.err('Menu.sortIntoGroups', err))
+        },
+      })
+    }
     if (Settings.state.ctxMenuRenderInact) return opts
     return opts.filter(o => !o.inactive)
   },
@@ -583,34 +621,14 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
   },
 
   colorizeTab: () => {
-    const opts: MenuOption[] = []
     const selected = Selection.ids()
     let usedColor
     if (selected.length === 1) usedColor = Tabs.byId[selected[0]]?.customColor ?? 'toolbar'
-    for (const color of D.COLOR_OPTS) {
-      if (usedColor && usedColor === color.color) continue
-      const title = translate('colors.' + color.color)
-      opts.push({
-        label: title,
-        color: color.color,
-        colorCode: D.RGB_COLORS[color.color],
-        icon: color.value === 'toolbar' ? 'icon_none' : 'circle_filled',
-        onClick: () => Tabs.setCustomColor(selected, color.value),
-      })
-    }
-
-    // any other color, from the system color picker
-    const custom = usedColor && !D.RGB_COLORS[usedColor] ? Utils.colorCode(usedColor) : ''
-    Utils.addColorRules(custom)
-    opts.push({
-      label: translate('colors.custom'),
-      color: custom || undefined,
-      colorCode: custom || undefined,
-      icon: custom ? 'circle_filled' : 'icon_dropper',
-      onClick: () => Tabs.pickCustomColor(selected),
-    })
-
-    if (opts.length) return opts
+    return colorOpts(
+      usedColor,
+      color => Tabs.setCustomColor(selected, color),
+      () => Tabs.pickCustomColor(selected)
+    )
   },
 
   editTabTitle: () => {
@@ -981,6 +999,23 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
       onClick: () => Sidebar.convertToBookmarksPanel(panel),
     }
 
+    return option
+  },
+
+  // fork: loose tabs of the panel go under the tabs in groups that hold their sites
+  sortIntoGroups: () => {
+    const panel = Sidebar.panelsById[Selection.getFirst()]
+    if (!Utils.isTabsPanel(panel)) return
+    const ids = panel.tabs.map(t => t.id)
+    const option: MenuOption = {
+      label: translate('menu.tabs_panel.sort_into_groups'),
+      icon: 'icon_sort_url_asc',
+      inactive: !Tabs.sortPlan(ids).size,
+      onClick: () => {
+        Tabs.sortIntoGroups(ids).catch(err => Logs.err('Menu.sortIntoGroups', err))
+      },
+    }
+    if (!Settings.state.ctxMenuRenderInact && option.inactive) return
     return option
   },
 

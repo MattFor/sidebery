@@ -301,6 +301,16 @@
   &:hover .sep-name
     opacity: 1
 
+// A group with a color shows it in its name, arrow, line and frame
+.TabSep[data-colored="true"]
+  .sep-name
+  .sep-count
+    color: var(--sep-color)
+  .sep-exp
+    fill: var(--sep-color)
+  .sep-line
+    background-image: linear-gradient(90deg, var(--sep-color), var(--sep-color) 85%, transparent)
+
 // A container's head: its name reads as the box's title
 .TabSep[data-box="true"]
   --sep-gap: var(--tabs-box-gap)
@@ -319,6 +329,8 @@
 .sep-box
   --sep-box-border: var(--tabs-box-border)
   --sep-box-bg: var(--tabs-box-bg)
+  // a container with a color draws its frame in it; with none this is unset
+  --box-c-line: unquote('color-mix(in srgb, var(--box-c) 60%, transparent)')
   position: absolute
   top: 0
   // a frame goes on under the row through the steps of the frames that end on it
@@ -334,6 +346,7 @@
     inset: 0
     z-index: 30
     border: 1px solid var(--sep-box-border)
+    border-color: var(--box-c-line, var(--sep-box-border))
     border-top-width: 0
     border-bottom-width: 0
     pointer-events: none

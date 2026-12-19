@@ -64,6 +64,7 @@ export const TABS_PANEL_MENU: MenuConf = [
       'sortAllTabsByAccessTimeDescending',
     ],
   },
+  'sortIntoGroups',
   'separator-7',
   'selectAllTabs',
   'collapseInactiveBranches',
