@@ -535,20 +535,40 @@ describe('Dropping tabs onto pinned tabs', () => {
             const heads = (t.seps ?? []).map(h => '<' + h.name).join('')
             return `${t.id}${heads}${'>'.repeat(t.sepEnd ?? 0)}`
           })
-      // The event over a separator row of the bar: the row of a tab's head `at`
-      const overSepRow = (tabId: ID, at = 0) => {
+      // The event over a separator row of the bar: the row of a tab's head `at`; with `y`, a
+      // point that far down its 20 px
+      const overSepRow = (tabId: ID, at = 0, y?: number) => {
         const row = document.createElement('div')
         row.setAttribute('data-dnd-type', 'separator')
         row.setAttribute('data-dnd-id', String(tabId))
         row.setAttribute('data-dnd-sep', String(at))
+        if (y !== undefined) {
+          row.getBoundingClientRect = () =>
+            ({ left: 0, top: 0, width: SIZE, height: 20 }) as DOMRect
+        }
         const bar = document.createElement('div')
         bar.className = 'PinnedTabsBar'
         bar.append(row)
-        return { ...NO_KEYS, target: row, clientX: 1, clientY: 1 } as unknown as DragEvent
+        return { ...NO_KEYS, target: row, clientX: 1, clientY: y ?? 1 } as unknown as DragEvent
+      }
+      // The event over a separator row of the panel, `y` px down its 20 px
+      const overPanelSep = (tabId: ID, at: number, y: number) => {
+        overPanel(0)
+        const slot = Sidebar.panelsById.p1?.bounds?.find(b => b.id === tabId)
+        const top = (slot?.start ?? 0) + 20 * at
+        const row = document.createElement('div')
+        row.setAttribute('data-dnd-type', 'separator')
+        row.setAttribute('data-dnd-id', String(tabId))
+        row.setAttribute('data-dnd-sep', String(at))
+        Object.defineProperty(row, 'offsetTop', { value: top })
+        Object.defineProperty(row, 'offsetHeight', { value: 20 })
+        row.getBoundingClientRect = () => ({ left: 0, top, width: 300, height: 20 }) as DOMRect
+        const e = { ...NO_KEYS, target: row, clientX: 100, clientY: top + y, panel: true }
+        return e as unknown as DragEvent
       }
       const drop = async (id: ID | ID[], e: DragEvent) => {
         dragTab(id)
-        if (e.target === panelPointer) {
+        if (e.target === panelPointer || (e as { panel?: boolean }).panel) {
           // in the panel the sidebar alone takes the drop
           DnD.onDragMove(e)
           return DnD.onDrop(e)
@@ -670,6 +690,62 @@ describe('Dropping tabs onto pinned tabs', () => {
         expect(Tabs.byId[9]?.pinned).toBe(false)
         expect(panel.reactive.pinnedBranches).toStrictEqual({ 1: [6, 9, 7, 8] })
         expect(marks()).toStrictEqual(['2<Box', '3>', '9<In', '8>'])
+      })
+
+      test('the top edge of a head row in the bar drops before that head', async () => {
+        // Out and In start on 1, first in the pinned list
+        const OUT = [
+          { name: 'Out', box: true },
+          { name: 'In', box: true },
+        ]
+        const { panel } = setup(position, [
+          { id: 1, pinned: true, seps: OUT },
+          { id: 2, pinned: true, sepEnd: 2 },
+          { id: 3, pinned: true },
+          { id: 6, parentId: 3, seps: [{ name: 'Low', box: true }], sepEnd: 1 },
+          { id: 9 },
+          { id: 10 },
+        ])
+        await drop(9, overSepRow(1, 0, 2))
+        expect(Tabs.list.map(t => t.id)).toStrictEqual([9, 1, 2, 3, 6, 10])
+        expect(marks()).toStrictEqual(['1<Out<In', '2>>', '6<Low>'])
+        // the top edge of In's row: first in Out, before In
+        await drop(10, overSepRow(1, 1, 2))
+        expect(Tabs.list.map(t => t.id)).toStrictEqual([9, 10, 1, 2, 3, 6])
+        expect(marks()).toStrictEqual(['10<Out', '1<In', '2>>', '6<Low>'])
+        // a section row's head: the tab goes before it in the section, outside the container
+        await drop(9, overSepRow(6, 0, 2))
+        expect(Tabs.byId[9]?.pinned).toBe(false)
+        expect(panel.reactive.pinnedBranches).toStrictEqual({ 3: [9, 6] })
+        expect(marks()).toStrictEqual(['10<Out', '1<In', '2>>', '6<Low>'])
+        // lower in the row it still goes first in the group
+        await drop(10, overSepRow(1, 0, 12))
+        expect(marks()).toStrictEqual(['10<Out<In', '2>>', '6<Low>'])
+      })
+
+      test('in the panel the top edge of a head row drops before that head', async () => {
+        // Out and In start on 7, first in the panel
+        const OUT = [
+          { name: 'Out', box: true },
+          { name: 'In', box: true },
+        ]
+        setup(position, [
+          { id: 1, pinned: true },
+          { id: 7, seps: OUT },
+          { id: 8, sepEnd: 2 },
+          { id: 9 },
+          { id: 10 },
+        ])
+        await drop(9, overPanelSep(7, 0, 2))
+        expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 9, 7, 8, 10])
+        expect(marks()).toStrictEqual(['7<Out<In', '8>>'])
+        await drop(10, overPanelSep(7, 1, 2))
+        expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 9, 10, 7, 8])
+        expect(marks()).toStrictEqual(['10<Out', '7<In', '8>>'])
+        // lower in the row it still goes first in the group
+        await drop(9, overPanelSep(10, 0, 12))
+        expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 9, 10, 7, 8])
+        expect(marks()).toStrictEqual(['9<Out', '7<In', '8>>'])
       })
 
       test('a drop on the row of a folded group leaves it folded', async () => {

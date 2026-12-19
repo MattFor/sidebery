@@ -551,6 +551,27 @@ function setBranchRowDst(tab: T.Tab, where: 'before' | 'inside' | 'after'): void
   }
 }
 
+/**
+ * fork: a separator row of the pinned bar. Its top edge drops before that head: first in the
+ * group around it, or before the tab, outside its groups. The rest puts the tabs first in it.
+ */
+function setBarHeadDst(e: DragEvent, tab: T.Tab, at: number): void {
+  const rect = (e.target as HTMLElement).getBoundingClientRect()
+  if (e.clientY - rect.top >= dropEdge(rect.height)) return setSepDst(tab, at)
+  if (at > 0) return setSepDst(tab, at - 1)
+  if (tab.pinned) {
+    reactive.dstType = E.DropType.Tabs
+    reactive.dstPin = true
+    reactive.dstInPinned = false
+    reactive.dstIndex = tab.index
+    reactive.dstParentId = D.NOID
+    reactive.dstPanelId = tab.panelId
+    reactive.dstBarRowId = D.NOID
+    reactive.dstBarEdge = ''
+  } else setBranchRowDst(tab, 'before')
+  reactive.dstSepId = reactive.dstEndId = D.NOID
+}
+
 /** fork: a drop on a separator puts the tabs first in its group: that of the tab's head at */
 function setSepDst(tab: T.Tab, at: number): void {
   reactive.dstType = E.DropType.Tabs
@@ -960,7 +981,9 @@ export function onDragEnter(e: DragEvent): void {
   // fork: a drop on a separator puts the tabs first in its group
   if (type === 'separator' && id) {
     const tab = Tabs.byId[id]
-    if (tab) setSepDst(tab, sepAtOf(e.target as HTMLElement))
+    const at = sepAtOf(e.target as HTMLElement)
+    if (tab && inPinnedBar(e)) setBarHeadDst(e, tab, at)
+    else if (tab) setSepDst(tab, at)
   }
 
   if (type === 'tab' && id) {
@@ -1100,6 +1123,10 @@ export function onDragMove(e: DragEvent): void {
     const tab = Tabs.byId[target.getAttribute('data-dnd-id') ?? D.NOID]
     if (tab && (tab.pinned || inPinnedBar(e))) setPinnedTabDst(e, tab)
   }
+  if (target.getAttribute?.('data-dnd-type') === 'separator' && inPinnedBar(e)) {
+    const tab = Tabs.byId[target.getAttribute('data-dnd-id') ?? D.NOID]
+    if (tab) setBarHeadDst(e, tab, sepAtOf(target))
+  }
 
   if (!pointerEl) return
   if (Sidebar.reactive.hiddenPanelsPopup) return
@@ -1202,9 +1229,14 @@ export function onDragMove(e: DragEvent): void {
   // fork: a separator row in the panel puts the tabs first in its group
   const sepTab = target.getAttribute?.('data-dnd-type') === 'separator' && !inPinnedBar(e)
   const head = sepTab ? Tabs.byId[target.getAttribute('data-dnd-id') ?? D.NOID] : undefined
-  if (head) {
-    setSepDst(head, sepAtOf(target))
-    dropPos = target.offsetTop + target.offsetHeight - 12
+  // Its top edge drops before that head: first in the group around it, or before the tab,
+  // outside its groups, where the slots below put it
+  const headRect = head && target.getBoundingClientRect()
+  const above = !!headRect && e.clientY - headRect.top < dropEdge(headRect.height)
+  const at = head ? sepAtOf(target) : 0
+  if (head && (!above || at > 0)) {
+    setSepDst(head, above ? at - 1 : at)
+    dropPos = target.offsetTop + (above ? 0 : target.offsetHeight) - 12
     if (pointerPos !== dropPos) {
       resetTabActivateTimeout()
       pointerPos = dropPos
