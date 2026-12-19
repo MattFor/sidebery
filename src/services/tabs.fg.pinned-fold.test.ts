@@ -637,6 +637,35 @@ describe('Pinned tabs tree folding', () => {
     expect(range(1, 3)).toStrictEqual([])
   })
 
+  test('a first shift-click starts at the active tab when the range can follow the rows', () => {
+    Settings.state.pinnedTabsList = true
+    setupPanel('p1')
+    addMTab({ id: 1, pinned: true })
+    addMTab({ id: 2, pinned: true })
+    addMTab({ id: 4, parentId: 1 })
+    addMTab({ id: 3 })
+    addMTab({ id: 9 })
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    Sidebar.recalcVisibleTabs()
+    const tab = (id: ID) => Tabs.byId[id] as Tab
+    // a section row and a panel tab, either way round
+    expect(Selection.rangeFromActive(tab(4), tab(3))).toBe(true)
+    expect(Selection.rangeFromActive(tab(3), tab(4))).toBe(true)
+    // one list
+    expect(Selection.rangeFromActive(tab(1), tab(4))).toBe(true)
+    expect(Selection.rangeFromActive(tab(3), tab(9))).toBe(true)
+    // a plain pinned tab and a panel tab: no range can hold both
+    expect(Selection.rangeFromActive(tab(1), tab(3))).toBe(false)
+    expect(Selection.rangeFromActive(tab(3), tab(2))).toBe(false)
+
+    // the range itself, from the active section row
+    Selection.resetSelection()
+    Selection.selectTab(4)
+    Selection.selectTabsRange(tab(9))
+    expect(Selection.ids()).toStrictEqual([4, 3, 9])
+  })
+
   test('tab lifecycle handlers attach new children, clear on remove, and auto-expand safely', async () => {
     const handlers: Record<string, (...args: any[]) => any> = {}
     const makeEv = (name: string) => ({

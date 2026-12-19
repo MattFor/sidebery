@@ -611,6 +611,19 @@ describe('Separators and containers', () => {
       expect(marks()).toStrictEqual(['3{Box}'])
     })
 
+    test('a head row drags the tabs of its group, those of inner groups too', () => {
+      setup([{ id: 10 }, { id: 11 }, { id: 12 }, { id: 13 }])
+      // panel: 8, 10..13; Out holds 10..12, In holds 11, Line runs from 13 on
+      box(10, 12, 'Out')
+      box(11, 11, 'In')
+      sep(13, 'Line')
+      const ids = (id: ID, i: number) => Tabs.sepGroupTabs(tab(id), i).map(t => t.id)
+      expect(ids(10, 0)).toStrictEqual([10, 11, 12])
+      expect(ids(11, 0)).toStrictEqual([11])
+      expect(ids(13, 0)).toStrictEqual([13])
+      expect(ids(8, 0)).toStrictEqual([])
+    })
+
     test('a drop right under a container end, at its level, lands in the container', () => {
       setup([{ id: 10 }, { id: 11 }, { id: 12, parentId: 11 }])
       box(8, 11, 'Read')
@@ -743,7 +756,7 @@ describe('Separators and containers', () => {
       expect(browser.tabs.move).not.toHaveBeenCalled()
     })
 
-    test('a range from a section into the panel frames the rows of the list it was asked on', async () => {
+    test('a range from a section into the panel gets a container in each list', async () => {
       setup([{ id: 10 }])
       // from 6 in 3's section down to 8: the range goes over the pinned 4 and 5
       Selection.selectTabsRange(tab(6), tab(8))
@@ -751,10 +764,12 @@ describe('Separators and containers', () => {
       expect(ids).toStrictEqual([6, 7, 8])
       expect(Selection.rangePinned()).toStrictEqual([4, 5])
 
-      // asked on a row of the bar: from 3, whose section it starts in, to 5
+      // in the bar from 3, whose section it starts in, to 5; in the panel 8 alone
       await Tabs.boxSelected(ids, 6)
-      expect(marks()).toStrictEqual(['3{', '5}'])
+      expect(marks()).toStrictEqual(['3{', '5}', '8{}'])
       expect(browser.tabs.move).not.toHaveBeenCalled()
+      // the name goes in first where the menu opened
+      expect(Tabs.sepEditing()).toStrictEqual([3, 0])
     })
 
     test('a range that is over does not count for a later selection of the same tab', async () => {
@@ -768,7 +783,7 @@ describe('Separators and containers', () => {
       expect(marks()).toStrictEqual(['6{}'])
     })
 
-    test('the menu frames the rows of the list it was opened on', async () => {
+    test('the menu frames the rows of each list, its own first', async () => {
       setup()
       // a section row of the bar and a panel row, the panel row picked last; the menu on 6
       Selection.selectTab(6)
@@ -776,8 +791,21 @@ describe('Separators and containers', () => {
       Tabs.menuRow.id = 6
       const opts = tabsMenuOptions.sepAdd?.() as { onClick?: () => void }[]
       opts[opts.length - 1].onClick?.()
-      await Promise.resolve()
-      expect(marks()).toStrictEqual(['6{}'])
+      await vi.waitFor(() => expect(marks()).toStrictEqual(['6{}', '8{}']))
+      expect(Tabs.sepEditing()).toStrictEqual([6, 0])
+    })
+
+    test('the name typed for the container of one list goes on the other one too', async () => {
+      setup([{ id: 10 }])
+      await Tabs.boxSelected([6, 8, 10], 10)
+      expect(marks()).toStrictEqual(['6{}', '8{', '10}'])
+      expect(Tabs.sepEditing()).toStrictEqual([8, 0])
+      Tabs.renameSep(tab(8), 0, 'Work')
+      expect(names(6)).toStrictEqual(['Work'])
+      expect(names(8)).toStrictEqual(['Work'])
+      // later names stay apart
+      Tabs.renameSep(tab(6), 0, 'Home')
+      expect(names(8)).toStrictEqual(['Work'])
     })
 
     test('the name being typed stays with its head when another head comes before it', async () => {
@@ -791,10 +819,10 @@ describe('Separators and containers', () => {
       expect(Tabs.sepEditing()).toStrictEqual([2, 1])
     })
 
-    test('with rows of the bar and of the panel selected, the panel row gets its own box', async () => {
+    test('with rows of the bar and of the panel selected, each list gets its own box', async () => {
       setup([{ id: 10 }])
       await Tabs.boxSelected([2, 8, 10], 10)
-      expect(marks()).toStrictEqual(['8{', '10}'])
+      expect(marks()).toStrictEqual(['2{}', '8{', '10}'])
       expect(browser.tabs.move).not.toHaveBeenCalled()
     })
   })
@@ -1293,7 +1321,7 @@ describe('Separators and containers when the browser closes tabs', () => {
     for (let i = 0; i < 10; i++) await Promise.resolve()
   }
   // the browser brings a closed tab back under a new id
-  const reopen = async (oldId: ID, id: ID, index: number) => {
+  const reopen = async (oldId: ID, id: ID, index: number, pinned = false, active = false) => {
     ;(browser.sessions as any).getTabValue = vi.fn(() => Promise.resolve({ id: oldId }))
     handlers.onCreated({
       id,
@@ -1301,8 +1329,8 @@ describe('Separators and containers when the browser closes tabs', () => {
       index,
       title: `t${oldId}`,
       url: `https://a.example/${oldId}`,
-      active: false,
-      pinned: false,
+      active,
+      pinned,
       status: 'complete',
       discarded: false,
     })
@@ -1482,6 +1510,143 @@ describe('Separators and containers when the browser closes tabs', () => {
     close(2)
     expect(tree()).toStrictEqual(['1', '3', '4', '5', '6'])
     expect(marks()).toStrictEqual(['3<S', '6<T'])
+  })
+
+  // the browser pins each tab in turn: it moves it to the end of the pinned tabs, then reports it
+  function pinLikeTheBrowser() {
+    ;(browser.tabs as any).update = vi.fn(async (id: ID, props: { pinned?: boolean }) => {
+      await Promise.resolve()
+      if (props.pinned === undefined) return {}
+      const from = tab(id).index
+      const pinned = Tabs.list.filter(t => t.pinned).length
+      const to = props.pinned ? pinned : pinned - 1
+      if (from !== to) handlers.onMoved(id, { windowId: 10, fromIndex: from, toIndex: to })
+      const info = { id, windowId: 10, pinned: props.pinned, index: to }
+      handlers.onUpdated(id, { pinned: props.pinned }, info)
+      return {}
+    })
+  }
+
+  test('a container keeps its frame where it is when the browser refuses the pin', async () => {
+    Settings.state.pinnedTabsList = true
+    open([{ id: 1, pinned: true }, { id: 2 }, { id: 3 }, { id: 4 }])
+    Tabs.setSeps(tab(2), [{ name: 'Box', box: true }])
+    Tabs.setSepEnd(tab(3), 1)
+    ;(browser.tabs as any).update = vi.fn(() => Promise.reject(new Error('no')))
+    Tabs.pinTabs([2, 3])
+    await flush()
+    expect(marks()).toStrictEqual(['2{Box', '3}'])
+  })
+
+  test('a container unpinned whole from the menu keeps its frame in the panel', async () => {
+    Settings.state.pinnedTabsList = true
+    open([
+      { id: 1, pinned: true },
+      { id: 2, pinned: true },
+      { id: 3, pinned: true },
+      { id: 4, pinned: true },
+      { id: 5 },
+    ])
+    Tabs.setSeps(tab(2), [{ name: 'Box', box: true }])
+    Tabs.setSepEnd(tab(3), 1)
+    pinLikeTheBrowser()
+    Tabs.unpinTabs([2, 3])
+    await flush()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(Tabs.list.filter(t => !t.pinned).map(t => t.id)).toStrictEqual([2, 3, 5])
+    expect(marks()).toStrictEqual(['2{Box', '3}'])
+  })
+
+  test('a container pinned whole from the menu keeps its frame in the pinned list', async () => {
+    Settings.state.pinnedTabsList = true
+    open([{ id: 1, pinned: true }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }])
+    Tabs.setSeps(tab(3), [{ name: 'Box', box: true }])
+    Tabs.setSepEnd(tab(4), 1)
+    pinLikeTheBrowser()
+    Tabs.pinTabs([3, 4])
+    await flush()
+    expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 3, 4, 2, 5])
+    expect(marks()).toStrictEqual(['3{Box', '4}'])
+  })
+
+  test('a container pinned whole keeps its frame; the one around it stays with its other tabs', async () => {
+    Settings.state.pinnedTabsList = true
+    open([{ id: 1, pinned: true }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }])
+    Tabs.setSeps(tab(2), [{ name: 'Out', box: true }])
+    Tabs.setSeps(tab(3), [{ name: 'In', box: true }])
+    Tabs.setSepEnd(tab(4), 1)
+    Tabs.setSepEnd(tab(5), 1)
+    pinLikeTheBrowser()
+    Tabs.pinTabs([3, 4])
+    await flush()
+    expect(Tabs.list.map(t => t.id)).toStrictEqual([1, 3, 4, 2, 5])
+    expect(marks()).toStrictEqual(['3{In', '4}', '2{Out', '5}'])
+    // part of a container pinned leaves it to the tabs that stay
+    Tabs.pinTabs([2])
+    await flush()
+    expect(marks()).toStrictEqual(['3{In', '4}', '5{Out}'])
+  })
+
+  test('a tab that comes back active into a folded container opens it', async () => {
+    open([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }])
+    Tabs.setSeps(tab(2), [{ name: 'Box', box: true, folded: true }])
+    Tabs.setSepEnd(tab(3), 1)
+    close(2)
+    expect(tab(3).seps).toStrictEqual([{ name: 'Box', box: true, folded: true }])
+    await reopen(2, 20, 1, false, true)
+    expect(marks()).toStrictEqual(['20{Box', '3}'])
+    expect(tab(20).seps?.[0].folded).toBeFalsy()
+  })
+
+  test('a duplicate of the last tab of a container lands in it', async () => {
+    open([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }])
+    Tabs.setSeps(tab(2), [{ name: 'Box', box: true }])
+    Tabs.setSepEnd(tab(3), 1)
+    let next = 30
+    ;(browser.tabs as any).duplicate = vi.fn(async (id: ID, opts: { index: number }) => {
+      const dup = { id: next++, windowId: 10, index: opts.index, title: `t${id}`, active: false }
+      handlers.onCreated({
+        ...dup,
+        url: `https://a.example/${id}`,
+        pinned: false,
+        discarded: false,
+      })
+      return dup
+    })
+    await Tabs.duplicateTabs([3])
+    await flush()
+    expect(tree()).toStrictEqual(['1', '2', '3', '30', '4'])
+    expect(marks()).toStrictEqual(['2{Box', '30}'])
+    // one in its middle stays in it as it did
+    await Tabs.duplicateTabs([2])
+    await flush()
+    expect(tree()).toStrictEqual(['1', '2', '31', '3', '30', '4'])
+    expect(marks()).toStrictEqual(['2{Box', '30}'])
+  })
+
+  test('a reopened section head takes back its rows, with their container', async () => {
+    Settings.state.pinnedTabsList = true
+    // sections also exist when links from a pinned tab do not open as its children
+    Settings.state.pinnedChildTabs = false
+    open([
+      { id: 1, pinned: true },
+      { id: 2, pinned: true },
+      { id: 3, parentId: 1 },
+      { id: 4, parentId: 1 },
+      { id: 5, parentId: 1 },
+      { id: 6 },
+    ])
+    Tabs.setSeps(tab(3), [{ name: 'In', box: true }])
+    Tabs.setSepEnd(tab(4), 1)
+    close(1)
+    expect(tree()).toStrictEqual(['2', '3', '4', '5', '6'])
+    expect(marks()).toStrictEqual(['3{In', '4}'])
+    // 5 went under the pinned 2 since: it stays there
+    tab(5).parentId = 2
+    Tabs.updateTabsTree()
+    await reopen(1, 20, 0, true)
+    expect(tree()).toStrictEqual(['20', '2', '3^20', '4^20', '5^2', '6'])
+    expect(marks()).toStrictEqual(['3{In', '4}'])
   })
 
   test('a reopened parent takes back the container its children took', async () => {

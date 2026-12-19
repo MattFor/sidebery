@@ -45,6 +45,8 @@ export interface ItemBounds {
   center: number
   bottom: number
   end: number
+  /** fork: where a tab's own row starts, under the separator rows drawn above it */
+  row?: number
 }
 
 export interface PanelBounds {

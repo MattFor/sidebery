@@ -186,6 +186,8 @@ export interface NewTabPredefinedProps {
   customColor?: string
   customTitle?: string
   reopenedTab?: Tab
+  /** fork: a duplicate of this tab, which ends containers in its place when it lands after it */
+  endsOf?: ID
 }
 
 export interface GroupPageInitData {

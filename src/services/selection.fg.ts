@@ -300,10 +300,9 @@ function finishTabsRange(aTab: Tab, bTab: Tab): void {
  * the first tab may be the active pinned one (shiftSelAct); a folded branch goes along.
  */
 function rangeAsShown(aTab: Tab, bTab: Tab): { tabs: Tab[]; pinned: ID[] } | undefined {
-  const inSection = (t: Tab) => !t.pinned && !!Sidebar.getPinnedRoot(t)
-  if (!Sidebar.pinnedBranchesInBar() || !(inSection(aTab) || inSection(bTab))) return
+  if (!followsRows(aTab, bTab)) return
   const panel = Sidebar.panelsById[aTab.panelId]
-  if (aTab.panelId !== bTab.panelId || !Utils.isTabsPanel(panel) || panel.filteredTabs) return
+  if (!Utils.isTabsPanel(panel)) return
 
   // the same pinned tabs the bar draws: the panel's own, or all of them in the top bar
   const pinned =
@@ -335,6 +334,22 @@ function rangeAsShown(aTab: Tab, bTab: Tab): { tabs: Tab[]; pinned: ID[] } | und
     }
   }
   return { tabs: out, pinned: pinnedRows }
+}
+
+/** fork: whether a range between these tabs follows the rows as shown */
+function followsRows(aTab: Tab, bTab: Tab): boolean {
+  const inSection = (t: Tab) => !t.pinned && !!Sidebar.getPinnedRoot(t)
+  if (!Sidebar.pinnedBranchesInBar() || !(inSection(aTab) || inSection(bTab))) return false
+  const panel = Sidebar.panelsById[aTab.panelId]
+  return aTab.panelId === bTab.panelId && Utils.isTabsPanel(panel) && !panel.filteredTabs
+}
+
+/**
+ * fork: whether a first shift-click on tab starts its range at the active tab: in one list, or
+ * across the bar and the panel when the range follows the rows (a section row at either end)
+ */
+export function rangeFromActive(actTab: Tab, tab: Tab): boolean {
+  return Tabs.inBar(actTab) === Tabs.inBar(tab) || followsRows(actTab, tab)
 }
 
 /** fork: the pinned rows the last range went over and left unselected */

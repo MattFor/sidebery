@@ -32,18 +32,23 @@ separator above" in a tab's menu.
 Select one tab or more and choose "Put in a container" to box them. Tabs of one level that are
 apart move together under the first one. Tabs of several branches or sections are framed where
 they are, each with its whole branch, and nothing moves. A selection that runs from the pinned list
-into the panel is boxed in the list where the menu was opened. Containers nest: a box made inside a box
-stays inside it, and a box made around one holds it. A box made across the edge of another takes
-the tabs it covers out of that one. A separator between the tabs of a new box stays inside it.
+into the panel gets a container in each list, and the name typed for one goes on the other. A
+shift-click range from a section row into the panel, or back, follows the rows as drawn.
+Containers nest: a box made inside a box stays inside it, and a box made around one holds it. A
+box made across the edge of another takes the tabs it covers out of that one. A separator between
+the tabs of a new box stays inside it.
 "Take out of container" in a tab's menu removes the tab from the innermost box around it.
 
 Click a separator or a container's head to fold or open it. Right-click it to rename or remove it,
-or to add a separator above it. Drop tabs on its head to put them first in it; a folded one stays
-folded. Drop a tab on the lower edge of a container's last tab to make it the last one. When the
-first or last tab of a group closes or is dragged away, the group stays: the tab beside it inside
-the group takes over its mark.
+or to add a separator above it. Drag its head to move all its tabs. Drop tabs on its head, or on
+the top edge of its first tab, to put them first in it; a folded one stays folded. Drop a tab on
+the lower edge of a container's last tab to make it the last one. A container moved whole, to
+the pinned list, a section or the panel, keeps its frame. When the first or last tab of a group
+closes or is dragged away, the group stays: the tab beside it inside the group takes over its mark.
 When a parent closes and its children move up, they take its place in its groups. A closed tab that
-is reopened in its place takes its marks back.
+is reopened in its place takes its marks back. A pinned tab reopened that way takes back its
+section rows still at the top of the panel. A reopened tab that is active opens the folded group
+it lands in. A duplicate of a container's last tab lands inside the container.
 
 While you drag, a line shows a drop between tabs. A frame shows the tab that the tabs go under, or
 the separator or container that takes them. The top and the bottom third of a tab drop between

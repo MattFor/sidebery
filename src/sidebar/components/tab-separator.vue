@@ -6,6 +6,8 @@
   :data-drop-sep="DnD.reactive.dstSepId === tabId && DnD.reactive.dstSepAt === i"
   :title="name || ''"
   :style="{ '--sep-x': x ?? 0, '--box-in': Math.max(0, (boxes?.length ?? 0) - 1), '--box-ends': Math.max(0, (ends ?? 0) - 1) }"
+  :draggable="!editing"
+  @dragstart="onDragStart"
   @mousedown="onMouseDown"
   @mouseup="onMouseUp"
   @contextmenu.stop.prevent="onCtxMenu"
@@ -43,7 +45,10 @@ import * as Settings from 'src/services/settings'
 import * as Menu from 'src/services/menu.fg'
 import * as Selection from 'src/services/selection.fg'
 import * as DnD from 'src/services/drag-and-drop.fg'
-import { Tab } from 'src/types'
+import * as Sidebar from 'src/services/sidebar.fg'
+import * as Windows from 'src/services/windows.fg'
+import { DragType, DropType } from 'src/enums'
+import type { DragInfo, DragItem, Tab } from 'src/types'
 
 // The row keeps its place while its head goes from tab to tab: tabId and i can change
 const props = defineProps<{
@@ -91,6 +96,65 @@ function onMouseUp(e: MouseEvent): void {
   pressed = false
   const tab = Tabs.byId[props.tabId]
   if (tab) Tabs.foldSep(tab, props.i, !props.folded)
+}
+
+// A drag of the row drags every tab of its group, folded or open, as tab.vue drags tabs
+function onDragStart(e: DragEvent): void {
+  e.stopPropagation()
+  pressed = false
+  const tab = Tabs.byId[props.tabId]
+  const members = tab ? Tabs.sepGroupTabs(tab, props.i) : []
+  const first = members[0]
+  if (!first || editing.value) {
+    e.preventDefault()
+    return
+  }
+  Menu.close()
+  Selection.resetSelection()
+  Selection.selectTabs(members.map(t => t.id))
+  Sidebar.updateBounds()
+
+  // a pinned tab goes without its section, a normal one with its branch
+  const ids = new Set(members.map(t => t.id))
+  const items: DragItem[] = []
+  const uris: string[] = []
+  for (const t of Tabs.list) {
+    const inBranch = Settings.state.tabsTree && !first.pinned && ids.has(t.parentId)
+    if (!inBranch && !ids.has(t.id)) continue
+    ids.add(t.id)
+    uris.push(t.url)
+    items.push({
+      id: t.id,
+      url: t.url,
+      title: t.title,
+      parentId: t.parentId,
+      container: t.cookieStoreId,
+      customTitle: t.customTitle,
+      customColor: t.customColor,
+      folded: t.folded,
+    })
+  }
+  const info: DragInfo = {
+    type: DragType.Tabs,
+    items,
+    windowId: Windows.id,
+    incognito: Windows.incognito,
+    panelId: first.panelId,
+    pinnedTabs: first.pinned,
+    x: e.clientX,
+    y: e.clientY,
+  }
+  DnD.broadcastDragInfo(info)
+  DnD.start(info, DropType.Tabs)
+  if (!e.dataTransfer) return
+  e.dataTransfer.setData('application/x-sidebery-dnd', JSON.stringify(info))
+  if (Settings.state.dndOutside === 'data' ? !e.altKey : e.altKey) {
+    e.dataTransfer.setData('text/uri-list', uris.join('\r\n'))
+    e.dataTransfer.setData('text/plain', uris.join('\r\n'))
+  }
+  const img = document.getElementById('drag_image')
+  if (img) e.dataTransfer.setDragImage(img, -3, -3)
+  e.dataTransfer.effectAllowed = 'copyMove'
 }
 
 function onCtxMenu(e: MouseEvent): void {

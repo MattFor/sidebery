@@ -800,6 +800,7 @@ function calcTabsBounds(panel: T.TabsPanel): T.ItemBounds[] {
       folded: tab.folded,
       parent: tab.parentId,
       start,
+      row: start === ot ? undefined : ot,
       top: ot + hq,
       center: ot + hh,
       bottom: ot + oh - hq,

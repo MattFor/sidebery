@@ -1239,18 +1239,29 @@ export function activateLastActiveTabOf(panelId: ID) {
  */
 export function pinTabs(tabIds: ID[]): void {
   Tabs.sortTabIds(tabIds)
+  // fork: a container pinned whole keeps its frame in the pinned list
+  Tabs.liftWhole(
+    tabIds.map(id => Tabs.byId[id]).filter(t => !!t),
+    true
+  )
   for (const tabId of tabIds) {
     const tab = Tabs.byId[tabId]
     if (!tab) continue
     if (!tab.pinned) Tabs.openGroupOnPin(tabId)
     browser.tabs.update(tabId, { pinned: true }).catch(err => {
       Logs.err('Tabs.pinTabs: Cannot pin tab:', err)
+      Tabs.pinFailed(tabId)
     })
   }
 }
 export function unpinTabs(tabIds: ID[]): void {
   Tabs.sortTabIds(tabIds, true)
-  // fork: a separator on a tab that leaves the pinned list stays with the rest of its group
+  // fork: a container unpinned whole keeps its frame in the panel; a separator on a tab that
+  // leaves the pinned list stays with the rest of its group
+  Tabs.liftWhole(
+    tabIds.map(id => Tabs.byId[id]).filter(t => !!t),
+    false
+  )
   Tabs.handOverSeps(
     tabIds.map(id => Tabs.byId[id]).filter(t => !!t),
     { leaving: new Set(tabIds), leavesScope: true }
@@ -1258,6 +1269,7 @@ export function unpinTabs(tabIds: ID[]): void {
   for (const tabId of tabIds) {
     browser.tabs.update(tabId, { pinned: false }).catch(err => {
       Logs.err('Tabs.unpinTabs: Cannot unpin tab:', err)
+      Tabs.pinFailed(tabId)
     })
   }
 }
@@ -1328,6 +1340,7 @@ export async function duplicateTabs(tabIds: ID[], asChild?: boolean): Promise<vo
     Tabs.newTabPropsByIndex.set(index, {
       parentId: asChild ? tab.id : tab.parentId,
       panelId: dstPanelId,
+      endsOf: tab.sepEnd && !asChild ? tab.id : undefined,
     })
     if (active && tab.discarded) active = false
     const dupTab = await browser.tabs.duplicate(tabId, { active, index })

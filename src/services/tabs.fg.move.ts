@@ -137,9 +137,10 @@ export async function move(
     const kept = t.pinned && dst.pinned === undefined && pinsPerPanel
     return !kept || (dst.panelId !== undefined && dst.panelId !== t.panelId)
   })
+  // a container that goes whole keeps its frame where the tabs land
   Tabs.handOverSeps(
     sepTops.filter(t => !sepStays(t)),
-    { leaving: movedIds, leavesScope: true }
+    { leaving: movedIds, leavesScope: true, keepWhole: true }
   )
   const sepMove = dst.sepsDone ? undefined : Tabs.beforeMove(sepTops.filter(sepStays), movedIds)
 

@@ -288,6 +288,7 @@ async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
   Selection.resetSelection()
 
   let panel, index, reopenedTabInfo, reopenedTabPanel, createGroup, autoGroupTab
+  let endsOf: ID | undefined
   const initialOpenerId = nativeTab.openerTabId
   const initialOpener = Tabs.byId[nativeTab.openerTabId ?? -1]
   const tab = Tabs.mutateNativeTabToSideberyTab(nativeTab)
@@ -364,6 +365,7 @@ async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
       else if (index < panel.startTabIndex) index = panel.startTabIndex
     }
     tab.openerTabId = props.parentId
+    endsOf = props.endsOf
 
     if (props.unread !== undefined) tab.unread = props.unread
     if (props.customColor) tab.reactive.customColor = tab.customColor = props.customColor
@@ -545,6 +547,10 @@ async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
     // fork: once the tab is in the list
     queueMicrotask(() => Tabs.reclaimSep(tab, was.id, was))
   }
+  if (endsOf !== undefined) {
+    const origId = endsOf
+    queueMicrotask(() => Tabs.endAfter(tab, origId))
+  }
 
   // Check if tab should be reopened in different container
   if (
@@ -568,6 +574,25 @@ async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
     Search.searchDebounced(300)
   }
   Links.addTab(tab)
+
+  // fork: a pinned tab that comes back takes back the children it left in the panel, where
+  // they are: those still at the panel's top level
+  const kids = tab.pinned ? reopenedTabInfo?.children : undefined
+  if (kids && Settings.state.tabsTree && !Settings.state.pinnedAutoGroup) {
+    const back = kids
+      .map(id => Tabs.byId[id])
+      .filter((t): t is Tab => !!t && !t.pinned && t.parentId === D.NOID)
+      .filter(t => t.panelId === tab.panelId)
+    const change = () => {
+      for (const t of back) {
+        t.parentId = tab.id
+        Tabs.saveTabData(t.id, false, 250)
+      }
+      Tabs.updateTabsTree()
+      Sidebar.recalcVisibleTabs(tab.panelId)
+    }
+    if (back.length) Tabs.reparent(back, change, true)
+  }
 
   // Update tree
   if (Settings.state.tabsTree && !tab.pinned && panel) {
@@ -1117,6 +1142,9 @@ function onTabUpdated(tabId: ID, change: browser.tabs.ChangeInfo, nativeTab: Nat
     if (Search.active) Search.searchDebounced(300)
   }
 
+  // fork: the containers Unpin took whole come back once their last tab is in the panel
+  if (unpinned) Tabs.pinChanged(tab)
+
   // Handle pinned tab
   if (pinned) {
     Tabs.cacheTabsData(640)
@@ -1164,6 +1192,7 @@ function onTabUpdated(tabId: ID, change: browser.tabs.ChangeInfo, nativeTab: Nat
     Tabs.updateTabsTree()
     // fork: a tab pinned by Sidebery into a folded group opens it
     Tabs.pinnedBySidebery(tab)
+    Tabs.pinChanged(tab)
     // A pinned tab has no parent: updateTabsTree dropped the one in its saved data
     Tabs.saveTabData(tab.id)
     if (panel) Sidebar.recalcVisibleTabs(panelId)

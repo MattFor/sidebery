@@ -31,7 +31,11 @@ function keyOf(head: T.SepHead): string {
 export function editSep(tab: T.Tab, i: number): void {
   const head = tab.seps?.[i]
   sepEdit.key = head ? keyOf(head) : ''
+  if (!head || !twins.includes(tokenOf(head))) twins = []
 }
+
+/** Containers made together in the pinned list and in the panel: the first name goes on all */
+let twins: Token[] = []
 
 /** Where the head being renamed is now: its tab and its place among that tab's heads */
 export function sepEditing(): [ID, number] | undefined {
@@ -495,6 +499,11 @@ export interface HandOverOpts {
   leaving?: Set<ID>
   /** the tabs leave their siblings: a group that goes whole loses its marks */
   leavesScope?: boolean
+  /**
+   * with leavesScope, the tabs land together in one place: a container that goes whole keeps
+   * its marks there, with the groups inside it
+   */
+  keepWhole?: boolean
   how?: Map<ID, HandOver>
   /** the tabs are closed: undo gives them their marks back */
   closing?: boolean
@@ -505,7 +514,8 @@ export interface HandOverOpts {
 /**
  * Tabs leave their groups (closed, pinned, unpinned, moved away). A group that keeps other tabs
  * stays: its head goes to its next tab, its end mark to the one before. A group that leaves
- * whole keeps its marks when it stays among the same siblings, and loses them otherwise.
+ * whole keeps its marks when it stays among the same siblings, or when it is a container that
+ * moves to one place (keepWhole), and loses them otherwise.
  */
 export function handOverSeps(tabs: T.Tab[], opts: HandOverOpts = {}): void {
   const marked = tabs.filter(t => t.seps || t.sepEnd)
@@ -532,7 +542,16 @@ function handOverIn(
   const { how, leavesScope, closing } = opts
   const heirs = opts.heirs?.length ? opts.heirs : undefined
   const boxEnds = new Map<T.Tab, number>()
-  for (const g of parse(sibs).groups) {
+  const groups = parse(sibs).groups
+  // containers that go whole to one place, and every group inside them
+  const whole = new Set<Group>()
+  if (opts.keepWhole) {
+    for (const g of groups) {
+      if (g.members.some(t => !gone.has(t.id))) continue
+      if ((g.box && g.end) || (g.outer && whole.has(g.outer))) whole.add(g)
+    }
+  }
+  for (const g of groups) {
     const stay = g.members.filter(t => !gone.has(t.id))
     const headHow = how?.get(g.tab.id)
     if (handled.has(g.tab) && headHow?.only !== 'end' && g.i >= (headHow?.keep ?? 0)) {
@@ -541,7 +560,7 @@ function handOverIn(
         edit.drop(g.tab, g.head)
         edit.toFront(next, g.head)
         note(handed, g.tab.id, { token: tokenOf(g.head), to: next.id, closing })
-      } else if (leavesScope) edit.drop(g.tab, g.head)
+      } else if (leavesScope && !whole.has(g)) edit.drop(g.tab, g.head)
     }
     if (!g.end) continue
     boxEnds.set(g.end, (boxEnds.get(g.end) ?? 0) + 1)
@@ -551,7 +570,7 @@ function handOverIn(
       edit.addEnd(g.end, -1)
       edit.addEnd(prev, 1)
       note(endTo, g.end.id, { token: tokenOf(g.head), to: prev.id, closing })
-    } else if (leavesScope) edit.addEnd(g.end, -1)
+    } else if (leavesScope && !whole.has(g)) edit.addEnd(g.end, -1)
   }
   // an end mark that closes nothing does not go along
   if (!leavesScope) return
@@ -730,6 +749,8 @@ export function reclaimSep(tab: T.Tab, oldId: ID, marks: T.SepMarks): void {
   }
   edit.apply()
   setMarks(tab, heads, ends)
+  // the browser made it active before it was back in its groups
+  if (tab.active) showSepGroupOf(tab)
 }
 
 /**
@@ -782,7 +803,17 @@ function setHead(tab: T.Tab, i: number, patch: Partial<T.SepHead>): void {
 }
 
 export function renameSep(tab: T.Tab, i: number, name: string): void {
-  setHead(tab, i, { name: name.slice(0, SEP_NAME_MAX) })
+  const head = tab.seps?.[i]
+  name = name.slice(0, SEP_NAME_MAX)
+  setHead(tab, i, { name })
+  const token = head && lineage.get(head)
+  if (!token || !twins.includes(token)) return
+  const others = twins.filter(t => t !== token)
+  twins = []
+  for (const t of Tabs.list) {
+    const k = t.seps?.findIndex(h => !h.name && others.includes(lineage.get(h) as Token)) ?? -1
+    if (k !== -1) setHead(t, k, { name })
+  }
 }
 
 export function foldSep(tab: T.Tab, i: number, folded: boolean): void {
@@ -790,6 +821,13 @@ export function foldSep(tab: T.Tab, i: number, folded: boolean): void {
   setHead(tab, i, { folded })
   // the tab that follows the active one when it closes is not one the fold hides
   Tabs.updateSuccessionDebounced(0)
+}
+
+/** The tabs in the group of one of a tab's heads, in list order: what a drag of its row moves */
+export function sepGroupTabs(tab: T.Tab, i: number): T.Tab[] {
+  const head = tab.seps?.[i]
+  if (!head) return []
+  return parse(siblings(tab)).groups.find(g => g.head === head)?.members ?? []
 }
 
 /** The tabs a selection puts in a container: the topmost ones, in list order */
@@ -822,13 +860,7 @@ function chainOf(tab: T.Tab): T.Tab[] {
 export function boxUnits(ids: ID[], target?: T.Tab): { units: T.Tab[]; siblings: boolean } {
   let tabs = boxTabs(ids)
   const anchor = target ?? tabs[0]
-  if (anchor && tabs.some(t => inBar(t) !== inBar(anchor) || t.panelId !== anchor.panelId)) {
-    const pinnedSide = Settings.state.pinnedTabsPosition === 'panel'
-    tabs = tabs.filter(t => {
-      if (inBar(t) !== inBar(anchor)) return false
-      return t.panelId === anchor.panelId || (inBar(t) && !pinnedSide)
-    })
-  }
+  if (anchor) tabs = tabs.filter(t => sameList(t, anchor))
   if (!tabs.length) return { units: [], siblings: true }
   const scope = scopeOf(tabs[0])
   if (tabs.every(t => scopeOf(t) === scope)) return { units: tabs, siblings: true }
@@ -843,6 +875,12 @@ export function boxUnits(ids: ID[], target?: T.Tab): { units: T.Tab[]; siblings:
   const at = tops.map(t => sibs.indexOf(t)).filter(k => k !== -1)
   if (at.length !== tops.length) return { units: [], siblings: false }
   return { units: sibs.slice(Math.min(...at), Math.max(...at) + 1), siblings: false }
+}
+
+/** Whether two tabs are drawn in one list: the pinned bar or the panel */
+function sameList(a: T.Tab, b: T.Tab): boolean {
+  if (inBar(a) !== inBar(b)) return false
+  return a.panelId === b.panelId || (inBar(a) && Settings.state.pinnedTabsPosition !== 'panel')
 }
 
 /**
@@ -877,11 +915,30 @@ function boxRun(sibs: T.Tab[], f: number, l: number): number {
 
 /**
  * Put the selected tabs in a new container. Siblings that are apart move together under the
- * first one. Tabs of several branches are framed with their branches, where they are.
+ * first one. Tabs of several branches are framed with their branches, where they are. Rows of
+ * the pinned bar and of the panel get a container in each list, that of the target first.
  */
 export async function boxSelected(ids: ID[], targetId?: ID): Promise<void> {
   const picked = [...ids, ...Selection.rangePinned()]
-  const { units, siblings: areSiblings } = boxUnits(picked, Tabs.byId[targetId ?? NOID])
+  const target = Tabs.byId[targetId ?? NOID]
+  const lead = target ?? boxTabs(picked)[0]
+  const other = lead && boxTabs(picked).find(t => !sameList(t, lead))
+  const made: [ID, Token][] = []
+  for (const anchor of other ? [lead, other] : [target]) {
+    const head = await boxList(picked, anchor)
+    if (head) made.push(head)
+  }
+  Selection.resetSelection()
+  twins = made.length > 1 ? made.map(([, token]) => token) : []
+  const [id, token] = made[0] ?? []
+  const tab = Tabs.byId[id ?? NOID]
+  const i = tab?.seps?.findIndex(h => lineage.get(h) === token) ?? -1
+  if (tab && i !== -1 && Settings.state.tabsSepsNameOnCreate) editSep(tab, i)
+}
+
+/** A new container around the picked rows of the anchor's list: its tab and its head's token */
+async function boxList(picked: ID[], anchor?: T.Tab): Promise<[ID, Token] | undefined> {
+  const { units, siblings: areSiblings } = boxUnits(picked, anchor)
   const first = units[0]
   if (!first) return
 
@@ -910,10 +967,13 @@ export async function boxSelected(ids: ID[], targetId?: ID): Promise<void> {
   const last = Tabs.byId[units[units.length - 1].id]
   const f = head ? sibs.indexOf(head) : -1
   const l = last ? sibs.indexOf(last) : -1
-  if (!head || f === -1 || l < f) return Logs.warn('Tabs.boxSelected: tabs are gone')
+  if (!head || f === -1 || l < f) {
+    Logs.warn('Tabs.boxSelected: tabs are gone')
+    return
+  }
   const i = boxRun(sibs, f, l)
-  Selection.resetSelection()
-  if (Settings.state.tabsSepsNameOnCreate) editSep(head, i)
+  const made = head.seps?.[i]
+  if (made) return [head.id, tokenOf(made)]
 }
 
 /**
@@ -1042,6 +1102,14 @@ export function takeEnds(last: T.Tab, ender: T.Tab, count?: number): void {
   edit.apply()
 }
 
+/** A duplicate that lands right after the last tab of containers ends them in its place */
+export function endAfter(tab: T.Tab, origId: ID): void {
+  const orig = Tabs.byId[origId]
+  if (!orig?.sepEnd || Tabs.byId[tab.id] !== tab || scopeOf(orig) !== scopeOf(tab)) return
+  const sibs = siblings(tab)
+  if (sibs[sibs.indexOf(tab) - 1] === orig) takeEnds(tab, orig)
+}
+
 /**
  * What a tab shares with tabs that do not go with it: its innermost such head, and how many
  * such containers it ends.
@@ -1111,9 +1179,9 @@ export function afterMove(move: MoveNote | undefined): void {
 /**
  * Tabs get new parents where they are (indent, outdent, flatten). Their marks stay with the
  * groups they leave. A tab that is now right below its old parent stays in the containers that
- * tab ended.
+ * tab ended. With keepWhole, a container whose tabs all get the same new parent keeps its marks.
  */
-export function reparent(tabs: T.Tab[], change: () => void): void {
+export function reparent(tabs: T.Tab[], change: () => void, keepWhole = false): void {
   const was = new Map<T.Tab, { parentId: ID; sibs: T.Tab[] }>()
   const lists = new Map<string, T.Tab[]>()
   for (const t of tabs) {
@@ -1131,7 +1199,9 @@ export function reparent(tabs: T.Tab[], change: () => void): void {
   const handled = new Set(moved)
   const edit = new Edit()
   const old = new Set(moved.map(t => was.get(t)?.sibs))
-  for (const sibs of old) if (sibs) handOverIn(sibs, handled, gone, { leavesScope: true }, edit)
+  for (const sibs of old) {
+    if (sibs) handOverIn(sibs, handled, gone, { leavesScope: true, keepWhole }, edit)
+  }
   edit.apply()
 
   const took = new Set<ID>()
@@ -1204,6 +1274,73 @@ export function reseatGroups(snap: GroupsSnap | undefined): void {
     }
     for (const t of sibs) setMarks(t, heads.get(t), ends.get(t) ?? 0)
   }
+}
+
+/**
+ * Containers (un)pinned whole by Sidebery's Pin and Unpin. The browser (un)pins their tabs one at
+ * a time and each one hands its marks on, so their marks wait here until the last tab is done.
+ */
+type Lifted = { ids: ID[]; pinned: boolean; marks: Map<ID, { heads: T.SepHead[]; ends: number }> }
+let lifted: Lifted[] = []
+export function liftWhole(tabs: T.Tab[], pinned: boolean): void {
+  tabs = tabs.filter(t => t.pinned !== pinned)
+  const ids = new Set(tabs.map(t => t.id))
+  const marks = new Map<ID, { heads: T.SepHead[]; ends: number }>()
+  const done = new Set<string>()
+  for (const tab of tabs) {
+    const scope = scopeOf(tab)
+    if (!drawsSeps(tab) || done.has(scope)) continue
+    done.add(scope)
+    const whole = new Set<Group>()
+    for (const g of parse(siblings(tab)).groups) {
+      if (!g.members.every(t => ids.has(t.id))) continue
+      if ((g.box && g.end) || (g.outer && whole.has(g.outer))) whole.add(g)
+    }
+    // a group inside a whole one is whole too: its heads close each tab's list of heads
+    for (const g of whole) {
+      const m = marks.get(g.tab.id) ?? { heads: [], ends: 0 }
+      m.heads.push(g.head)
+      marks.set(g.tab.id, m)
+      if (g.box && g.end) {
+        const e = marks.get(g.end.id) ?? { heads: [], ends: 0 }
+        e.ends++
+        marks.set(g.end.id, e)
+      }
+    }
+  }
+  if (!marks.size) return
+  for (const [id, m] of marks) {
+    const t = Tabs.byId[id] as T.Tab
+    const keep = (t.seps ?? []).filter(h => !m.heads.includes(h))
+    m.heads = (t.seps ?? []).filter(h => m.heads.includes(h))
+    setMarks(t, keep, (t.sepEnd ?? 0) - m.ends)
+  }
+  lifted.push({ ids: [...ids], pinned, marks })
+}
+
+/**
+ * The lifted marks go back on their tabs once all of them are (un)pinned. A failed (un)pin puts
+ * them back if no tab moved yet, and drops them if the container is split between the lists.
+ */
+function putBack(id: ID, failed = false): void {
+  const set = lifted.find(l => l.ids.includes(id))
+  if (!set) return
+  const moved = set.ids.map(i => (Tabs.byId[i]?.pinned ?? set.pinned) === set.pinned)
+  if (!failed && moved.includes(false)) return
+  lifted = lifted.filter(l => l !== set)
+  if (failed && moved.includes(true)) return
+  for (const [tid, m] of set.marks) {
+    const t = Tabs.byId[tid]
+    if (!t || !drawsSeps(t)) continue
+    setMarks(t, [...(t.seps ?? []), ...m.heads], (t.sepEnd ?? 0) + m.ends)
+  }
+}
+export function pinFailed(id: ID): void {
+  putBack(id, true)
+}
+/** A tab's pin state changed and Sidebery placed it */
+export function pinChanged(tab: T.Tab): void {
+  putBack(tab.id)
 }
 
 /** Tabs pinned by Sidebery's own commands: their group opens once the browser has pinned them */

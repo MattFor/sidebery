@@ -315,9 +315,9 @@ function onMouseDown(e: MouseEvent): void {
 
     if (e.shiftKey) {
       if (Settings.state.shiftSelAct && !Selection.isSet()) {
-        // fork: a range starts at the active tab only when both are drawn in the same list
+        // fork: a range starts at the active tab when a range can hold both
         const actTab = Tabs.byId[Tabs.activeId]
-        if (actTab && Tabs.inBar(actTab) === Tabs.inBar(tab)) Selection.selectTab(Tabs.activeId)
+        if (actTab && Selection.rangeFromActive(actTab, tab)) Selection.selectTab(Tabs.activeId)
       }
       if (!Selection.isSet()) Selection.selectTab(tab.id)
       else if (tab) Selection.selectTabsRange(tab)

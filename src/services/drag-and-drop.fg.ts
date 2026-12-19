@@ -676,7 +676,7 @@ function moveSeps(
     else goes.push(tab)
   }
   Tabs.handOverSeps(stays, { leaving, how })
-  Tabs.handOverSeps(goes, { leaving, how, leavesScope: true })
+  Tabs.handOverSeps(goes, { leaving, how, leavesScope: true, keepWhole: true })
   return kept
 }
 
@@ -1270,6 +1270,21 @@ export function onDragMove(e: DragEvent): void {
     // - nextSlot-top
     // ...
     if (!lvlChanged && (y < prevSlot?.bottom || y >= slot.bottom)) continue
+
+    // fork: the top edge of a tab under separator rows puts the tabs first in its innermost group
+    const edge = slot.in ? y < slot.top : y < slot.center
+    const holder = slot.row !== undefined && y >= slot.row && edge ? Tabs.byId[slot.id] : undefined
+    if (holder?.seps?.length && slot.type === E.ItemBoundsType.Tab) {
+      setSepDst(holder, holder.seps.length - 1)
+      dropPos = (slot.row ?? slot.start) - 12
+      if (pointerPos !== dropPos) {
+        resetTabActivateTimeout()
+        pointerPos = dropPos
+        pointerEl.style.transform = `translateY(${pointerPos}px)`
+        DnD.reactive.pointerMode = DndPointerMode.Between
+      }
+      break
+    }
 
     // Between (before)
     if (slot.in ? y < slot.top : y < slot.center) {
