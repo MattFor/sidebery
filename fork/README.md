@@ -202,8 +202,9 @@ update by itself. When Sidebery has a new release:
 fork/update
 ```
 
-That merges the release, checks that it builds, tags and pushes. CI publishes the package, and every
-browser running the fork installs it at its next update check.
+That lists the commits of the release and asks. Answer `y` to merge it: the script checks that it
+builds, tags and pushes. CI publishes the package, and every browser running the fork installs it at
+its next update check. Without a terminal, the script stops before the merge.
 
 ### Going back to stock Sidebery
 

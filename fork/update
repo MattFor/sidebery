@@ -1,8 +1,8 @@
 #!/bin/sh
 # Keeps this fork on the newest Sidebery release.
-#   fork/update                  merge the newest upstream release, check that it builds, tag and
-#                                push; CI then publishes the package and browsers running the fork
-#                                update themselves
+#   fork/update                  show the newest upstream release and ask, merge it, check that it
+#                                builds, tag and push; CI then publishes the package and browsers
+#                                running the fork update themselves
 #   fork/update --build VERSION  build dist/sidebery-VERSION.xpi from what is checked out (CI runs this)
 set -eu
 cd "$(dirname "$0")/.."
@@ -47,6 +47,19 @@ git merge -q --ff-only origin/master || {
 git fetch -q upstream --tags
 latest=$(git tag --list --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
 if ! git merge-base --is-ancestor "$latest" HEAD; then
+    # upstream's code runs here and in both browsers after the merge, so a person looks first
+    [ -t 0 ] && [ -t 1 ] || {
+        echo "Sidebery ${latest#v} is out: run $PWD/fork/update in a terminal to look at it and merge it." >&2
+        exit 1
+    }
+    git log --oneline -n 40 "HEAD..$latest" | tr -d '\000-\010\013-\037\177'
+    git diff --stat "HEAD...$latest" | tail -n 25
+    echo "Everything: git -C $PWD diff HEAD...$latest"
+    printf 'Merge and publish Sidebery %s? [y/N] ' "${latest#v}"
+    read -r yes && [ "$yes" = y ] || {
+        echo "Not merged."
+        exit 1
+    }
     git merge --no-edit "$latest" || {
         echo "Sidebery ${latest#v} does not merge cleanly: resolve it, commit, then run this again." >&2
         exit 1
