@@ -165,6 +165,7 @@ function onCtxMenu(e: MouseEvent): void {
   const tab = Tabs.byId[props.tabId]
   if (!tab) return
   const { box, i, rowKey } = props
+  const unload = !!tab.seps?.[i]?.unload
   // its head may be on another tab by the time an entry is chosen
   const now = (act: (tab: Tab, i: number) => void) => () => {
     const t = Tabs.byId[props.tabId]
@@ -193,6 +194,11 @@ function onCtxMenu(e: MouseEvent): void {
           color => now((t, k) => Tabs.colorSep(t, k, color))(),
           now(Tabs.pickSepColor)
         ),
+      },
+      {
+        label: translate(unload ? 'menu.sep.keep_loaded' : 'menu.sep.unload'),
+        icon: 'icon_discard',
+        onClick: now((t, k) => Tabs.setSepUnload(t, k, !unload)),
       },
       {
         label: translate(box ? 'menu.box.remove' : 'menu.sep.remove'),

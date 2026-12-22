@@ -380,7 +380,7 @@ function onMouseDown(e: MouseEvent): void {
       }
     }
 
-    if (tab.pinned && !Sidebar.isSectionHead(tab)) {
+    if (Tabs.middleAsPinned(tab)) {
       if (Settings.state.tabPinnedMiddleClick === 'discard') {
         Tabs.discardTabs(selectedTabs, true)
         return
@@ -484,14 +484,20 @@ function onMouseUp(e: MouseEvent): void {
     // fork: a drag over section rows may end on a pinned row of the bar
     const dragged = Mouse.multiSelectionMode
     const pressedHere = Mouse.multiSelectionStartId === tab.id
+    const asPinned = Tabs.middleAsPinned(tab)
+    // the press did something else, or nothing: the release closes no tab
+    const noPress = Mouse.multiSelectionStartId === null
     // fork: the section heads a drag started or ended on close with its rows
     const heads: ID[] = []
     if (Mouse.multiSelectionHead !== null) heads.push(Mouse.multiSelectionHead)
-    if (dragged && Sidebar.isSectionHead(tab) && !heads.includes(tab.id)) heads.push(tab.id)
+    if (dragged && Sidebar.isSectionHead(tab) && !asPinned && !heads.includes(tab.id)) {
+      heads.push(tab.id)
+    }
     const preselectedTabs = Mouse.stopMultiSelection()
 
     if (
-      (tab.pinned && !dragged && !(pressedHere && Sidebar.isSectionHead(tab))) ||
+      noPress ||
+      (!dragged && (asPinned || (tab.pinned && !pressedHere))) ||
       (e.ctrlKey && Settings.state.tabMiddleClickCtrl !== 'none') ||
       (e.shiftKey && Settings.state.tabMiddleClickShift !== 'none')
     ) {

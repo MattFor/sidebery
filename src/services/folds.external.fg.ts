@@ -74,10 +74,14 @@ function tree() {
   }))
 }
 
+const headKey = (h: T.SepHead) => (h.box ? '{' : '<') + h.name
+/** Groups that unload and lost their head to a caller: set on another tab next, they still do */
+const unloadMoved = new Set<string>()
+
 /**
  * A list of heads from another extension, or undefined when it is not one. A head with no color
  * key (door v5) keeps the color of the head in its place when name and kind match; null takes
- * the color away.
+ * the color away. Callers do not know about unloading: a head keeps that by itself.
  */
 function headsFrom(v: unknown, was: T.SepHead[] = []): T.SepHead[] | undefined {
   if (v === null) return []
@@ -96,6 +100,14 @@ function headsFrom(v: unknown, was: T.SepHead[] = []): T.SepHead[] | undefined {
     const same = old && old.name === head.name && (old.box ?? head.box) === (head.box ?? old.box)
     const color = h.color === undefined ? (same ? old.color : undefined) : h.color
     if (typeof color === 'string') head.color = color
+    // the head in its place, a renamed one too, else the group that moves here from another tab
+    const renamed = old && was.length === list.length && !!old.box === !!head.box
+    const inPlace = same || renamed ? old : undefined
+    const elsewhere = () =>
+      unloadMoved.delete(headKey(head)) ||
+      (!!head.name &&
+        Tabs.list.some(t => t.seps?.some(o => o.unload && headKey(o) === headKey(head))))
+    if (inPlace ? inPlace.unload : elsewhere()) head.unload = true
     heads.push(head)
   }
   return heads
@@ -193,8 +205,18 @@ function set(msg: DoorMessage, tab: T.Tab): boolean {
     (sepEnds !== undefined && !(isId(sepEnds) && sepEnds >= 0 && sepEnds <= Tabs.SEP_DEPTH_MAX))
   if (badColor || badTitle || badSep) return false
   // a missing field leaves what is there
-  if (heads) Tabs.setSeps(tab, heads)
-  else if (sep !== undefined || sepFolded !== undefined) {
+  if (heads) {
+    const had = tab.seps?.filter(h => h.unload) ?? []
+    if (heads.filter(h => h.unload).length < had.length) {
+      for (const key of had.map(headKey)) {
+        if (heads.some(h => headKey(h) === key)) continue
+        unloadMoved.add(key)
+        // a group that is gone for good leaves nothing to a later one of its name
+        setTimeout(() => unloadMoved.delete(key), 10_000)
+      }
+    }
+    Tabs.setSeps(tab, heads)
+  } else if (sep !== undefined || sepFolded !== undefined) {
     // door v4: the one separator of a tab is its outermost head
     const rest = tab.seps?.slice(1) ?? []
     const was = tab.seps?.[0]

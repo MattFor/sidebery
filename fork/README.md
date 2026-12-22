@@ -67,7 +67,20 @@ name, arrow, line and frame take the color. Its tabs, with their branches, that 
 had the group's old color take the new one; tabs with another color keep theirs. A tab dragged or
 moved into a group it was not in takes the color of the innermost such group that has one. A tab
 moved within its group, or a group moved whole, keeps its colors. A color set by another extension
-goes to the group only.
+goes to the group only. The color can show in the text, in the outline or in both.
+
+Trees do the same while "Inherit custom color in the child tabs" is on. A color set on a parent goes
+to the tabs under it that have no color or had the parent's old one. "None" takes the color off the
+parent only.
+
+"Unload tabs while folded" in a head's menu unloads the tabs of that group a while after it is
+folded, with their branches. A tab that is active, plays sound or was used within the delay stays
+loaded. Opening the group starts the delay again. Each browser keeps this choice for itself: Tab
+Mirror does not carry it.
+
+A middle click on a tab in a container of the pinned list does what it does on a pinned tab, by
+default unload it. This holds for a pinned tab with child tabs and for the child tabs too. Outside a
+container, a pinned tab with child tabs follows the general middle click, like a parent.
 
 "Sort tabs into groups" in a panel's menu, and "Sort into groups" in a tab's menu, put loose tabs
 under the tabs that hold their site. A loose tab is a top-level tab of the panel that is in no
@@ -79,7 +92,7 @@ Nothing moves by itself.
 
 ## Settings
 
-The fork adds seven options to the settings page. The six switches are on by default, which is the
+The fork adds ten options to the settings page. The seven switches are on by default, which is the
 behaviour described above.
 
 - General, "Let other extensions read and arrange the tab tree". Off, the door is closed: the
@@ -96,6 +109,13 @@ behaviour described above.
   new head has no name until you choose "Rename" in its menu.
 - Tabs, Separators and containers, "Give a tab put in a separator or container the color of that
   group". Off, a group still gets a color and shows it, and no tab changes color with it.
+- Tabs, Separators and containers, "Where a separator or container shows its color": text and
+  outline (the default), text, or outline. Text is the name, arrow and count; outline is the frame
+  of a container and the line of a separator.
+- Tabs, Separators and containers, "Minutes until a folded separator or container unloads its
+  tabs". The default is 10. It counts only for groups with "Unload tabs while folded" on.
+- Mouse, Tabs, "Use the pinned tab action in containers of the pinned list". Off, a pinned tab with
+  child tabs, and its child tabs, follow the general middle click there as everywhere.
 - Drag and Drop, "Part of a tab, at its top and its bottom, where a drop goes between tabs (%)".
   The default is 33, the range is 10 to 45, and stock Sidebery uses 25. A higher value makes it
   easier to drop between tabs and harder to nest.
@@ -137,7 +157,8 @@ From another extension, with Sidebery's own id (`{3c078156-979c-498b-8990-85f798
 // (parentId -1 for none; color and title null when not set)
 // seps: the separators and containers that start on the tab, outermost first:
 //   [{ name, folded, box, color }], name '' for none, box true for a container, false for a
-//   separator, color a color name or #rrggbb, null for none
+//   separator, color a color name or #rrggbb, null for none; unload: true, read only, on a group
+//   that unloads its tabs while folded
 // sepEnds: how many containers end on the tab; each end closes the innermost open container
 await browser.runtime.sendMessage(SIDEBERY, { type: 'sidebery-tree', windowId })
 

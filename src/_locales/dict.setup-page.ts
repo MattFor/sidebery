@@ -8328,6 +8328,30 @@ url:github\\.com\\/.+\\/\\d+; title:(?<v>#\\d+); bg:#fff; fg:#000
   'settings.tabs_seps_color_note': {
     en: 'Set a group color from its head row. Tabs in the group with no color, or with its old color, take a new one.',
   },
+  'settings.tabs_seps_color_style': {
+    en: 'Where a separator or container shows its color',
+  },
+  'settings.tabs_seps_color_style_both': {
+    en: 'text and outline',
+  },
+  'settings.tabs_seps_color_style_text': {
+    en: 'text',
+  },
+  'settings.tabs_seps_color_style_outline': {
+    en: 'outline',
+  },
+  'settings.tabs_seps_unload_delay': {
+    en: 'Minutes until a folded separator or container unloads its tabs',
+  },
+  'settings.tabs_seps_unload_delay_note': {
+    en: 'Only for groups with "Unload tabs while folded" on: right-click the head row. A tab that is active or plays sound stays loaded.',
+  },
+  'settings.pinned_box_middle_click': {
+    en: 'Use the pinned tab action in containers of the pinned list',
+  },
+  'settings.pinned_box_middle_click_note': {
+    en: 'For every tab in such a container, also a pinned tab with child tabs and the child tabs. Off, these follow the general middle click.',
+  },
 }
 
 if (!window.translations) window.translations = setupPageTranslations

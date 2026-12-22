@@ -300,6 +300,13 @@ section(ref="el")
         :folded="true"
         @update:value="Settings.saveDebounced(150)")
       ToggleField(
+        label="settings.pinned_box_middle_click"
+        :note="translate('settings.pinned_box_middle_click_note')"
+        v-model:value="Settings.state.pinnedBoxMiddleClick"
+        dbg="pinnedBoxMiddleClick"
+        :default="DEFAULT_SETTINGS.pinnedBoxMiddleClick"
+        @update:value="Settings.saveDebounced(150)")
+      ToggleField(
         label="settings.multiple_middle_close"
         v-model:value="Settings.state.multipleMiddleClose"
         dbg="multipleMiddleClose"

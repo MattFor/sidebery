@@ -224,6 +224,7 @@ export function readMarks(m: T.SepMarks | undefined): { seps?: T.SepHead[]; sepE
       if (h.folded === true) head.folded = true
       if (typeof h.box === 'boolean') head.box = h.box
       if (sepColorOk(h.color)) head.color = h.color
+      if (h.unload === true) head.unload = true
       seps.push(head)
     }
   } else if (typeof m.sep === 'string') {
@@ -251,7 +252,11 @@ function sameHeads(a: T.SepHead[] | undefined, b: T.SepHead[] | undefined): bool
     const o = b[i]
     return (
       h === o ||
-      (h.name === o.name && !!h.folded === !!o.folded && h.box === o.box && h.color === o.color)
+      (h.name === o.name &&
+        !!h.folded === !!o.folded &&
+        h.box === o.box &&
+        h.color === o.color &&
+        !!h.unload === !!o.unload)
     )
   })
 }
@@ -812,6 +817,7 @@ function setHead(tab: T.Tab, i: number, patch: Partial<T.SepHead>): void {
   if (was.box !== undefined) head.box = was.box
   const color = 'color' in patch ? patch.color : was.color
   if (color) head.color = color
+  if ('unload' in patch ? patch.unload : was.unload) head.unload = true
   setSeps(
     tab,
     tab.seps.map((h, k) => (k === i ? head : h))
@@ -1397,6 +1403,66 @@ export function hiddenBySep(tab: T.Tab): boolean {
     for (const g of parse(siblings(t)).of.get(t.id) ?? NO_GROUPS) if (g.head.folded) return true
   }
   return false
+}
+
+/**
+ * Whether a middle click takes the tab as a pinned one: a plain pinned tab, and with the option
+ * every row in a container of the pinned list, section heads and their tabs too.
+ */
+export function middleAsPinned(tab: T.Tab): boolean {
+  if (tab.pinned && !Sidebar.isSectionHead(tab)) return true
+  if (!Settings.state.pinnedBoxMiddleClick || !inBar(tab)) return false
+  // there is nothing to unpin
+  if (!tab.pinned && Settings.state.tabPinnedMiddleClick === 'unpin') return false
+  for (let t: T.Tab | undefined = tab, guard = 64; t && guard--; t = Tabs.byId[t.parentId]) {
+    if (
+      parse(siblings(t))
+        .of.get(t.id)
+        ?.some(g => g.box)
+    )
+      return true
+  }
+  return false
+}
+
+// Unloading folded groups
+// ---
+
+export function setSepUnload(tab: T.Tab, i: number, unload: boolean): void {
+  setHead(tab, i, { unload })
+}
+
+/** When a folded group was first seen. A head that folds, opens or is renamed is a new object */
+const foldedSince = new WeakMap<T.SepHead, number>()
+
+/**
+ * Unloads the tabs of the folded groups that ask for it, once the group was folded and the tab
+ * unused for the delay. Runs on a timer: folds also come from saved data and other extensions.
+ */
+export function unloadFoldedSeps(): void {
+  if (!Tabs.list.some(t => t.seps?.some(h => h.unload && h.folded))) return
+  const now = Date.now()
+  const before = now - Settings.state.tabsSepsUnloadDelay * 60_000
+  const ids = new Set<ID>()
+  for (const sibs of byScope(Tabs.list).values()) {
+    if (!drawsSeps(sibs[0])) continue
+    for (const { head, members } of parse(sibs).groups) {
+      if (!head.unload || !head.folded) continue
+      const since = foldedSince.get(head) ?? now
+      foldedSince.set(head, since)
+      if (since > before) continue
+      for (const t of members.flatMap(withBranch)) {
+        if (t.active || t.discarded || t.audible) continue
+        if ((t.lastActivity ?? t.lastAccessed) > before) continue
+        if (t.pinned && Settings.state.pinnedNoUnload) continue
+        ids.add(t.id)
+      }
+    }
+  }
+  if (!ids.size) return
+  browser.tabs.discard([...ids]).catch(err => {
+    Logs.err('Tabs.unloadFoldedSeps: Cannot discard:', err)
+  })
 }
 
 // Group colors

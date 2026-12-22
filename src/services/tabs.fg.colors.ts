@@ -105,8 +105,26 @@ export function setCustomColor(tabIds: ID[], color: string): void {
 }
 
 /**
+ * fork: a color set by hand. Where child tabs inherit it, the tabs under a parent that have no
+ * color or its old one take the new one, as in a group. 'toolbar' leaves them as they are.
+ */
+export function colorTrees(tabIds: ID[], color: string): void {
+  const ids = new Set(tabIds)
+  if (color !== 'toolbar' && Settings.state.tabsTree && Settings.state.inheritCustomColor) {
+    for (const id of tabIds) {
+      const root = Tabs.byId[id]
+      if (!root?.isParent) continue
+      for (const t of Tabs.getBranch(root, false)) {
+        if (!t.customColor || t.customColor === root.customColor) ids.add(t.id)
+      }
+    }
+  }
+  setCustomColor([...ids], color)
+}
+
+/**
  * Opens the system color picker; the tabs take the color picked
  */
 export function pickCustomColor(tabIds: ID[]): void {
-  Utils.pickColor(Tabs.byId[tabIds[0]]?.customColor, color => setCustomColor(tabIds, color))
+  Utils.pickColor(Tabs.byId[tabIds[0]]?.customColor, color => colorTrees(tabIds, color))
 }

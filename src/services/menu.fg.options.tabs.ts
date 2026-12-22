@@ -626,7 +626,7 @@ export const tabsMenuOptions: Record<string, () => MenuOption | MenuOption[] | u
     if (selected.length === 1) usedColor = Tabs.byId[selected[0]]?.customColor ?? 'toolbar'
     return colorOpts(
       usedColor,
-      color => Tabs.setCustomColor(selected, color),
+      color => Tabs.colorTrees(selected, color),
       () => Tabs.pickCustomColor(selected)
     )
   },

@@ -311,6 +311,19 @@
   .sep-line
     background-image: linear-gradient(90deg, var(--sep-color), var(--sep-color) 85%, transparent)
 
+// The setting that leaves the color to the frame and line, or to the name, arrow and count
+#root[data-seps-color-style="outline"] .TabSep[data-colored="true"]
+  .sep-name
+  .sep-count
+    color: var(--tabs-sep-fg)
+  .sep-exp
+    fill: var(--tabs-sep-fg)
+#root[data-seps-color-style="text"]
+  .TabSep[data-colored="true"] .sep-line
+    background-image: linear-gradient(90deg, var(--tabs-sep-fg), var(--tabs-sep-fg) 85%, transparent)
+  .sep-box
+    --box-c-line: var(--sep-box-border)
+
 // A container's head: its name reads as the box's title
 .TabSep[data-box="true"]
   --sep-gap: var(--tabs-box-gap)

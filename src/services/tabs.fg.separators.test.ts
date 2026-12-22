@@ -1313,6 +1313,170 @@ describe('Separators and containers', () => {
     })
   })
 
+  describe('tree colors', () => {
+    const colors = (...ids: ID[]) => ids.map(id => tab(id).customColor)
+
+    test('a color set on a parent goes to the tabs under it that have none or its old one', () => {
+      setup([
+        { id: 10 },
+        { id: 11, parentId: 10 },
+        { id: 12, parentId: 11 },
+        { id: 13, parentId: 10, customColor: 'red' },
+        { id: 14 },
+      ])
+      Tabs.colorTrees([10], 'blue')
+      expect(colors(10, 11, 12, 13, 14)).toStrictEqual(['blue', 'blue', 'blue', 'red', undefined])
+      Tabs.colorTrees([10], 'green')
+      expect(colors(10, 11, 12, 13)).toStrictEqual(['green', 'green', 'green', 'red'])
+      // none takes the color off the parent only
+      Tabs.colorTrees([10], 'toolbar')
+      expect(colors(10, 11, 12, 13)).toStrictEqual([undefined, 'green', 'green', 'red'])
+      // a pinned tab colors its section
+      Tabs.colorTrees([3], 'blue')
+      expect(colors(3, 6, 7, 4)).toStrictEqual(['blue', 'blue', 'blue', undefined])
+    })
+
+    test('without inherited colors only the tab takes the color', () => {
+      setup([{ id: 10 }, { id: 11, parentId: 10 }])
+      Settings.state.inheritCustomColor = false
+      Tabs.colorTrees([10], 'blue')
+      expect(colors(10, 11)).toStrictEqual(['blue', undefined])
+    })
+  })
+
+  describe('middle click in a pinned container', () => {
+    const asPinned = () => Tabs.list.filter(t => Tabs.middleAsPinned(t)).map(t => t.id)
+
+    test('every row in it follows the pinned tab action, a section head outside does not', () => {
+      setup([{ id: 10 }, { id: 11 }])
+      box(10, 11, 'Panel')
+      expect(asPinned()).toStrictEqual([1, 2, 4, 5])
+      // 3 heads the section of 6 and 7
+      box(3, 4, 'Pins')
+      expect(asPinned()).toStrictEqual([1, 2, 3, 4, 5, 6, 7])
+      Settings.state.pinnedBoxMiddleClick = false
+      expect(asPinned()).toStrictEqual([1, 2, 4, 5])
+    })
+
+    test('a separator does not count, nor "unpin" for a tab that is not pinned', () => {
+      setup()
+      sep(3, 'Line')
+      expect(asPinned()).toStrictEqual([1, 2, 4, 5])
+      Tabs.setSeps(tab(3), undefined)
+      box(3, 3, 'Pins')
+      Settings.state.tabPinnedMiddleClick = 'unpin'
+      expect(asPinned()).toStrictEqual([1, 2, 3, 4, 5])
+    })
+  })
+
+  describe('unloading folded groups', () => {
+    const MIN = 60_000
+    const discard = vi.fn((_ids: ID[]) => Promise.resolve())
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      discard.mockClear()
+      ;(browser.tabs as any).discard = discard
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+    // The sidebar's timer
+    function pass(minutes: number) {
+      for (let k = 0; k < minutes * 2; k++) {
+        vi.setSystemTime(Date.now() + MIN / 2)
+        Tabs.unloadFoldedSeps()
+      }
+    }
+
+    test('a folded group unloads its tabs and their branches after the delay', () => {
+      setup([{ id: 10 }, { id: 11 }])
+      box(3, 4, 'Pins')
+      Tabs.foldSep(tab(3), 0, true)
+      pass(30)
+      expect(discard).not.toHaveBeenCalled()
+
+      Tabs.setSepUnload(tab(3), 0, true)
+      pass(9)
+      expect(discard).not.toHaveBeenCalled()
+      pass(2)
+      expect(discard.mock.calls[0][0].sort()).toStrictEqual([3, 4, 6, 7])
+    })
+
+    test('opening the group starts the delay again; an open group keeps its tabs', () => {
+      setup()
+      box(1, 2, 'Pins')
+      Tabs.setSepUnload(tab(1), 0, true)
+      pass(30)
+      Tabs.foldSep(tab(1), 0, true)
+      pass(8)
+      Tabs.foldSep(tab(1), 0, false)
+      Tabs.foldSep(tab(1), 0, true)
+      pass(8)
+      expect(discard).not.toHaveBeenCalled()
+      pass(3)
+      expect(discard).toHaveBeenCalled()
+    })
+
+    test('a tab that is active, plays sound, was just used or is unloaded is left alone', () => {
+      setup()
+      box(1, 5, 'Pins')
+      Tabs.setSepUnload(tab(1), 0, true)
+      Tabs.foldSep(tab(1), 0, true)
+      tab(1).active = true
+      tab(2).audible = true
+      tab(4).discarded = true
+      pass(8)
+      tab(5).lastActivity = Date.now()
+      pass(3)
+      expect(discard.mock.calls[0][0].sort()).toStrictEqual([3, 6, 7])
+      discard.mockClear()
+      Settings.state.pinnedNoUnload = true
+      Tabs.unloadFoldedSeps()
+      expect(discard.mock.calls[0][0].sort()).toStrictEqual([6, 7])
+    })
+
+    test('the choice outlives a rename, a color, a fold, saved data and a caller of the door', async () => {
+      setup()
+      setupExternalFolds()
+      const door = listener as Listener
+      const set = (tabId: ID, seps: unknown) => door({ type: 'sidebery-set', tabId, seps }, {})
+      const unloads = (id: ID) => (tab(id).seps ?? []).map(h => !!h.unload)
+      box(1, 2, 'Pins')
+      Tabs.setSepUnload(tab(1), 0, true)
+      Tabs.renameSep(tab(1), 0, 'New')
+      Tabs.colorSep(tab(1), 0, 'blue')
+      Tabs.foldSep(tab(1), 0, true)
+      expect(unloads(1)).toStrictEqual([true])
+      expect(Tabs.readMarks({ seps: tab(1).seps }).seps?.[0].unload).toBe(true)
+
+      // Tab Mirror says nothing of it: a fold, a rename
+      await set(1, [{ name: 'New', folded: false, box: true, color: 'blue' }])
+      await set(1, [{ name: 'Newer', folded: false, box: true, color: 'blue' }])
+      expect(unloads(1)).toStrictEqual([true])
+      // the head goes to another tab, cleared first or set first
+      await set(1, null)
+      await set(2, [{ name: 'Newer', box: true }])
+      expect(unloads(2)).toStrictEqual([true])
+      await set(1, [{ name: 'Newer', box: true }])
+      await set(2, null)
+      expect(unloads(1)).toStrictEqual([true])
+      // a group with another name does not get it
+      await set(4, [{ name: 'Else', box: true }])
+      expect(unloads(4)).toStrictEqual([false])
+      // a group taken away leaves nothing to a later one of its name
+      vi.advanceTimersByTime(11_000)
+      await set(1, null)
+      vi.advanceTimersByTime(11_000)
+      await set(5, [{ name: 'Newer', box: true }])
+      expect(unloads(5)).toStrictEqual([false])
+
+      Tabs.setSepUnload(tab(5), 0, true)
+      Tabs.setSepUnload(tab(5), 0, false)
+      expect(tab(5).seps).toStrictEqual([{ name: 'Newer', box: true }])
+    })
+  })
+
   describe('sorting into groups', () => {
     // Pinned github, proton (with a github child) and crates in the container Forges; pinned
     // gitlab outside it; panel tabs from `more`

@@ -2004,6 +2004,12 @@ export const commonTranslations: Translations = {
   'menu.sep.color': {
     en: 'Set color',
   },
+  'menu.sep.unload': {
+    en: 'Unload tabs while folded',
+  },
+  'menu.sep.keep_loaded': {
+    en: 'Keep tabs loaded while folded',
+  },
   'menu.tab.sort_into_groups': {
     en: 'Sort into groups',
   },

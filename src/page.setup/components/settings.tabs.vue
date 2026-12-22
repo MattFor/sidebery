@@ -546,6 +546,23 @@ section(ref="el")
       v-model:value="Settings.state.tabsSepsColor"
       :default="DEFAULT_SETTINGS.tabsSepsColor"
       @update:value="Settings.saveDebounced(150)")
+    SelectField(
+      label="settings.tabs_seps_color_style"
+      optLabel="settings.tabs_seps_color_style_"
+      dbg="tabsSepsColorStyle"
+      v-model:value="Settings.state.tabsSepsColorStyle"
+      :default="DEFAULT_SETTINGS.tabsSepsColorStyle"
+      :opts="Settings.getOpts('tabsSepsColorStyle')"
+      @update:value="Settings.saveDebounced(150)")
+    NumField(
+      label="settings.tabs_seps_unload_delay"
+      :note="translate('settings.tabs_seps_unload_delay_note')"
+      dbg="tabsSepsUnloadDelay"
+      v-model:value="Settings.state.tabsSepsUnloadDelay"
+      :default="DEFAULT_SETTINGS.tabsSepsUnloadDelay"
+      :or="10"
+      :minValue="1"
+      @update:value="Settings.saveDebounced(500)")
 
   .wrapper(ref="tabsColorEl")
     .sub-title: .text {{translate('settings.nav_settings_tabs_colorization')}}

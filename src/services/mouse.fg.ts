@@ -229,7 +229,7 @@ function overBar(panel: Panel, clientY: number): boolean {
 function markEndHead(e: MouseEvent): void {
   const el = (e.target as Element | null)?.closest?.('.Tab')
   const tab = el?.id.startsWith('tab') ? Tabs.byId[Number(el.id.slice(3))] : undefined
-  const id = tab && Sidebar.isSectionHead(tab) ? tab.id : null
+  const id = tab && Sidebar.isSectionHead(tab) && !Tabs.middleAsPinned(tab) ? tab.id : null
   if (id === multiSelectionEndHead) return
   const old = Tabs.byId[multiSelectionEndHead ?? NOID]
   if (old && old.id !== multiSelectionHead) old.reactive.sel = old.sel = false
@@ -262,6 +262,8 @@ function selectSectionRows(panel: TabsPanel, startClientY: number, clientY: numb
       const tab = Tabs.byId[id]
       // a row a folded separator hides is not drawn
       if (!tab?.el?.isConnected) continue
+      // a middle drag closes no row that a middle click does not close
+      if (multiSelectionButton === 1 && Tabs.middleAsPinned(tab)) continue
       const r = tab.el.getBoundingClientRect()
       const inside = r.bottom >= top && r.top + 1 <= bottom
       if (inside === Selection.includes(id)) continue

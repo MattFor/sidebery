@@ -308,6 +308,9 @@ export const DEFAULT_SETTINGS: SettingsState = {
   tabsSepsCount: true,
   tabsSepsNameOnCreate: true,
   tabsSepsColor: true,
+  tabsSepsColorStyle: 'both',
+  tabsSepsUnloadDelay: 10,
+  pinnedBoxMiddleClick: true,
   dndEdgeSize: 33,
 }
 
@@ -334,6 +337,7 @@ export const SETTINGS_OPTIONS = {
     'new_child', 'edit_title', 'none'],
   tabMiddleClick: ['close', 'discard', 'discard_or_close', 'duplicate', 'dup_child', 'none'],
   tabPinnedMiddleClick: ['close', 'discard', 'discard_or_close', 'duplicate', 'unpin', 'none'],
+  tabsSepsColorStyle: ['both', 'text', 'outline'],
   tabMiddleClickModifier: ['discard', 'discard_or_close', 'duplicate', 'dup_child', 'edit_title', 'none'],
   tabCloseMiddleClick: ['close', 'discard', 'discard_or_close'],
   tabsPanelLeftClickAction: ['prev', 'expand', 'parent', 'tab', 'none'],

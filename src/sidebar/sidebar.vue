@@ -22,6 +22,7 @@
   :data-search="Search.reactive.active"
   :data-sticky-bookmarks="Settings.state.pinOpenedBookmarksFolder"
   :data-colorized-branches="Settings.state.colorizeTabsBranches"
+  :data-seps-color-style="Settings.state.tabsSepsColorStyle"
   :data-syncing="Sync.reactive.syncing"
   :data-new-tab-btns="Settings.state.showNewTabBtns"
   :data-sticky-tabs-layout="Settings.state.stickyAncestorTabsLayout"

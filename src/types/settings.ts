@@ -309,5 +309,8 @@ export interface SettingsState {
   tabsSepsCount: boolean
   tabsSepsNameOnCreate: boolean
   tabsSepsColor: boolean
+  tabsSepsColorStyle: (typeof SETTINGS_OPTIONS.tabsSepsColorStyle)[number]
+  tabsSepsUnloadDelay: number
+  pinnedBoxMiddleClick: boolean
   dndEdgeSize: number
 }
