@@ -185,6 +185,25 @@ export function rememberRemoved(tabs: Tab[]) {
 }
 
 /**
+ * fork: unloads the tabs; closes them only when every one of them is unloaded already
+ */
+export function discardOrCloseTabs(tabIds: ID[]): Promise<void> {
+  const loaded = (ids: ID[]) => ids.some(id => Tabs.byId[id] && !Tabs.byId[id].discarded)
+  if (loaded(tabIds)) return Tabs.discardTabs(tabIds, true)
+
+  // the child tabs that would close with a parent unload first
+  const children = tabIds.flatMap(id => {
+    const tab = Tabs.byId[id]
+    if (!tab?.isParent || Search.active) return []
+    if (!Settings.rmChildTabsAll && !(Settings.rmChildTabsFolded && tab.folded)) return []
+    return Tabs.getBranch(tab, false).map(t => t.id)
+  })
+  if (loaded(children)) return Tabs.discardTabs([...tabIds, ...children], true)
+
+  return removeTabs(tabIds)
+}
+
+/**
  * Remove tabs
  */
 export async function removeTabs(

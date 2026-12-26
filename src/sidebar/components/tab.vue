@@ -232,6 +232,8 @@ function onMouseDownClose(e: MouseEvent): void {
   if (!Settings.state.tabCloseOnMouseUp) closeBtnAction(e)
 }
 function onMouseUpClose(e: MouseEvent): void {
+  // fork: a drag over rows may end on this button
+  if (Mouse.multiSelectionMode) return onMouseUp(e)
   if (!Mouse.isTarget('tab.close', tab.id)) {
     e.stopPropagation()
     e.preventDefault()
@@ -259,7 +261,7 @@ function closeBtnAction(e: MouseEvent) {
     } else if (Settings.state.tabCloseMiddleClick === 'discard') {
       Tabs.discardTabs([tab.id], true)
     } else if (Settings.state.tabCloseMiddleClick === 'discard_or_close') {
-      discardOrCloseTabs([tab.id])
+      Tabs.discardOrCloseTabs([tab.id])
     }
     e.preventDefault()
   } else if (e.button === 2) {
@@ -340,81 +342,19 @@ function onMouseDown(e: MouseEvent): void {
     const selectedTabs = Selection.isTabs() ? Selection.ids() : []
     Selection.resetSelection()
 
-    if (!selectedTabs.includes(tab.id)) selectedTabs.push(tab.id)
+    const wasSelected = selectedTabs.includes(tab.id)
+    if (!wasSelected) selectedTabs.push(tab.id)
 
-    if (e.ctrlKey) {
-      if (Settings.state.tabMiddleClickCtrl === 'discard') {
-        Tabs.discardTabs(selectedTabs, true)
-        return
-      } else if (Settings.state.tabMiddleClickCtrl === 'discard_or_close') {
-        discardOrCloseTabs(selectedTabs)
-        return
-      } else if (Settings.state.tabMiddleClickCtrl === 'duplicate') {
-        Tabs.duplicateTabs([tab.id])
-        return
-      } else if (Settings.state.tabMiddleClickCtrl === 'dup_child') {
-        Tabs.duplicateTabs([tab.id], true)
-        return
-      } else if (Settings.state.tabMiddleClickCtrl === 'edit_title') {
-        Tabs.editTabTitle([tab.id])
-        return
-      }
-    }
-
-    if (e.shiftKey) {
-      if (Settings.state.tabMiddleClickShift === 'discard') {
-        Tabs.discardTabs(selectedTabs, true)
-        return
-      } else if (Settings.state.tabMiddleClickShift === 'discard_or_close') {
-        discardOrCloseTabs(selectedTabs)
-        return
-      } else if (Settings.state.tabMiddleClickShift === 'duplicate') {
-        Tabs.duplicateTabs([tab.id])
-        return
-      } else if (Settings.state.tabMiddleClickShift === 'dup_child') {
-        Tabs.duplicateTabs([tab.id], true)
-        return
-      } else if (Settings.state.tabMiddleClickShift === 'edit_title') {
-        Tabs.editTabTitle([tab.id])
-        return
-      }
-    }
-
-    if (Tabs.middleAsPinned(tab)) {
-      if (Settings.state.tabPinnedMiddleClick === 'discard') {
-        Tabs.discardTabs(selectedTabs, true)
-        return
-      } else if (Settings.state.tabPinnedMiddleClick === 'close') {
-        if (shouldBeConvertedToGroup()) convertToGroup()
-        else Tabs.removeTabs(selectedTabs)
-        return
-      } else if (Settings.state.tabPinnedMiddleClick === 'discard_or_close') {
-        discardOrCloseTabs(selectedTabs)
-        return
-      } else if (Settings.state.tabPinnedMiddleClick === 'duplicate') {
-        Tabs.duplicateTabs([tab.id])
-        return
-      } else if (Settings.state.tabPinnedMiddleClick === 'unpin') {
-        Tabs.unpinTabs([tab.id])
-        return
-      }
-    }
-
-    if (Settings.state.multipleMiddleClose && Settings.state.tabMiddleClick === 'close') {
-      Mouse.startMultiSelection(e, tab.id, selectedTabs)
+    // fork: with multi-selection on, the release acts, on this row or on all it was dragged over
+    const action = Tabs.middleAction(tab, e)
+    const drags = action === 'close' || action === 'discard' || action === 'discard_or_close'
+    const drawn = !tab.pinned || Sidebar.pinnedBranchesInBar()
+    if (Settings.state.multipleMiddleClose && drags && drawn) {
+      // a click beside the selection closes only its own tab
+      const ids = action === 'close' && !wasSelected ? [tab.id] : selectedTabs
+      Mouse.startMultiSelection(e, tab.id, action, () => middleClick(action, ids))
     } else {
-      if (Settings.state.tabMiddleClick === 'close') {
-        if (shouldBeConvertedToGroup()) convertToGroup()
-        else Tabs.removeTabs(selectedTabs)
-      } else if (Settings.state.tabMiddleClick === 'discard') {
-        Tabs.discardTabs(selectedTabs, true)
-      } else if (Settings.state.tabMiddleClick === 'discard_or_close') {
-        discardOrCloseTabs(selectedTabs)
-      } else if (Settings.state.tabMiddleClick === 'duplicate') {
-        Tabs.duplicateTabs([tab.id])
-      } else if (Settings.state.tabMiddleClick === 'dup_child') {
-        Tabs.duplicateTabs([tab.id], true)
-      }
+      middleClick(action, selectedTabs)
     }
   }
 
@@ -426,6 +366,20 @@ function onMouseDown(e: MouseEvent): void {
     }
     Mouse.startLongClick(e, longClickFeedback)
   }
+}
+
+/** fork: what a middle click does to the tab, or to the tabs selected with it */
+function middleClick(action: Tabs.MiddleAction, ids: ID[]): void {
+  if (action === 'close') {
+    if (shouldBeConvertedToGroup()) convertToGroup()
+    else Tabs.removeTabs(ids)
+  } else if (action === 'discard_or_close' || (action === 'discard' && ids.length > 1)) {
+    Tabs.discardOrCloseTabs(ids)
+  } else if (action === 'discard') Tabs.discardTabs(ids, true)
+  else if (action === 'duplicate') Tabs.duplicateTabs([tab.id])
+  else if (action === 'dup_child') Tabs.duplicateTabs([tab.id], true)
+  else if (action === 'edit_title') Tabs.editTabTitle([tab.id])
+  else if (action === 'unpin') Tabs.unpinTabs([tab.id])
 }
 
 function longClickFeedback(e: MouseEvent) {
@@ -458,7 +412,6 @@ function longClickFeedback(e: MouseEvent) {
 
 function onMouseUp(e: MouseEvent): void {
   const sameTarget = Mouse.isTarget('tab', tab.id)
-  const sameTargetType = Mouse.isTarget('tab')
   Mouse.resetTarget()
   Mouse.stopLongClick()
   if (Mouse.isLocked()) return Mouse.resetClickLock(120)
@@ -481,44 +434,7 @@ function onMouseUp(e: MouseEvent): void {
     }
     activating = false
   } else if (e.button === 1) {
-    // fork: a drag over section rows may end on a pinned row of the bar
-    const dragged = Mouse.multiSelectionMode
-    const pressedHere = Mouse.multiSelectionStartId === tab.id
-    const asPinned = Tabs.middleAsPinned(tab)
-    // the press did something else, or nothing: the release closes no tab
-    const noPress = Mouse.multiSelectionStartId === null
-    // fork: the section heads a drag started or ended on close with its rows
-    const heads: ID[] = []
-    if (Mouse.multiSelectionHead !== null) heads.push(Mouse.multiSelectionHead)
-    if (dragged && Sidebar.isSectionHead(tab) && !asPinned && !heads.includes(tab.id)) {
-      heads.push(tab.id)
-    }
-    const preselectedTabs = Mouse.stopMultiSelection()
-
-    if (
-      noPress ||
-      (!dragged && (asPinned || (tab.pinned && !pressedHere))) ||
-      (e.ctrlKey && Settings.state.tabMiddleClickCtrl !== 'none') ||
-      (e.shiftKey && Settings.state.tabMiddleClickShift !== 'none')
-    ) {
-      return
-    }
-
-    if (
-      Settings.state.multipleMiddleClose &&
-      Settings.state.tabMiddleClick === 'close' &&
-      sameTargetType
-    ) {
-      if (Selection.isSet()) {
-        let selectedTabs = Selection.ids()
-        if (selectedTabs.length === 1 && preselectedTabs?.length && !heads.length) {
-          selectedTabs = preselectedTabs
-        }
-        Tabs.removeTabs([...heads, ...selectedTabs])
-      } else {
-        Tabs.removeTabs(heads.length ? heads : [tab.id])
-      }
-    }
+    Mouse.endMiddlePress()
   } else if (e.button === 2) {
     if (e.ctrlKey || e.shiftKey) return
 
@@ -706,6 +622,7 @@ function onAudioMouseDown(e: MouseEvent, tab: Tab): void {
 }
 
 function onAudioMouseUp(e: MouseEvent, tab: Tab) {
+  if (Mouse.multiSelectionMode) return onMouseUp(e)
   const sameTarget = Mouse.isTarget('tab.audio', tab.id)
   Mouse.resetTarget()
   if (!sameTarget) return
@@ -737,14 +654,6 @@ function updateTooltipDebounced() {
   updateTooltipDebouncedTimeout = setTimeout(() => {
     Tabs.updateTooltip(tab.id)
   }, Settings.state.updTooltipDelay)
-}
-
-function discardOrCloseTabs(selectedTabs: ID[]): void {
-  if (tab.discarded) {
-    Tabs.removeTabs(selectedTabs)
-  } else {
-    Tabs.discardTabs(selectedTabs, true)
-  }
 }
 
 /**

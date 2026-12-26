@@ -413,19 +413,12 @@ function onMouseUp(e: MouseEvent): void {
     }
   }
 
+  if (e.button === 1) return Mouse.endMiddlePress()
+
   const inMultiSelectionMode = Mouse.multiSelectionMode
-  const head = Mouse.multiSelectionHead
   if (inMultiSelectionMode) Mouse.stopMultiSelection()
 
-  if (e.button === 1) {
-    if (!Settings.state.multipleMiddleClose) return
-
-    if (inMultiSelectionMode && !Settings.state.autoMenuMultiSel && Selection.getLength() > 1) {
-      return
-    }
-
-    Tabs.removeTabs(head === null ? Selection.ids() : [head, ...Selection.ids()])
-  } else if (e.button === 2) {
+  if (e.button === 2) {
     let type: E.MenuType | undefined
     if (Selection.isBookmarks()) type = E.MenuType.Bookmarks
     if (Selection.isTabs()) type = E.MenuType.Tabs

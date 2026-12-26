@@ -304,16 +304,8 @@ function rangeAsShown(aTab: Tab, bTab: Tab): { tabs: Tab[]; pinned: ID[] } | und
   const panel = Sidebar.panelsById[aTab.panelId]
   if (!Utils.isTabsPanel(panel)) return
 
-  // the same pinned tabs the bar draws: the panel's own, or all of them in the top bar
-  const pinned =
-    Settings.state.pinnedTabsPosition === 'panel'
-      ? panel.reactive.pinnedTabIds
-      : Tabs.reactive.pinnedIds
   // fork: what a folded separator hides is not shown, so not in the range
-  const rows = Tabs.pinnedRows(pinned, panel.reactive.pinnedBranches)
-    .filter(r => r.kind !== 'sep')
-    .map(r => r.id)
-  rows.push(...panel.reactive.visibleTabIds)
+  const rows = [...Tabs.barTabIds(panel), ...panel.reactive.visibleTabIds]
   const a = rows.indexOf(aTab.id)
   const b = rows.indexOf(bTab.id)
   if (a === -1 || b === -1) return

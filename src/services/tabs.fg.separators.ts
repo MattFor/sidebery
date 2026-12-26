@@ -485,6 +485,15 @@ export function pinnedRows(pinned: ID[], branches: Record<ID, ID[]>): SepRow[] {
   return withSeps(rows, t => (t.pinned ? 0 : 1 + t.lvl))
 }
 
+/** The tabs the bar draws for the panel, in order: its own pinned tabs, or all in the top bar */
+export function barTabIds(panel: T.TabsPanel): ID[] {
+  const inPanel = Settings.state.pinnedTabsPosition === 'panel'
+  const pinned = inPanel ? panel.reactive.pinnedTabIds : Tabs.reactive.pinnedIds
+  return pinnedRows(pinned, panel.reactive.pinnedBranches)
+    .filter(r => r.kind !== 'sep')
+    .map(r => r.id)
+}
+
 /** The containers that end on this tab, outermost first */
 function boxesEndingAt(tab: T.Tab, sibs = siblings(tab)): Group[] {
   if (!tab.sepEnd) return NO_GROUPS
@@ -1423,6 +1432,19 @@ export function middleAsPinned(tab: T.Tab): boolean {
       return true
   }
   return false
+}
+
+export type MiddleAction =
+  | T.SettingsState['tabMiddleClick']
+  | T.SettingsState['tabPinnedMiddleClick']
+  | T.SettingsState['tabMiddleClickCtrl']
+
+/** What a middle click does to the tab; a modifier set to "none" changes nothing */
+export function middleAction(tab: T.Tab, e?: MouseEvent): MiddleAction {
+  const { tabMiddleClickCtrl, tabMiddleClickShift } = Settings.state
+  if (e?.ctrlKey && tabMiddleClickCtrl !== 'none') return tabMiddleClickCtrl
+  if (e?.shiftKey && tabMiddleClickShift !== 'none') return tabMiddleClickShift
+  return middleAsPinned(tab) ? Settings.state.tabPinnedMiddleClick : Settings.state.tabMiddleClick
 }
 
 // Unloading folded groups

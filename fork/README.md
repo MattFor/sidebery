@@ -82,6 +82,13 @@ A middle click on a tab in a container of the pinned list does what it does on a
 default unload it. This holds for a pinned tab with child tabs and for the child tabs too. Outside a
 container, a pinned tab with child tabs follows the general middle click, like a parent.
 
+Turn on "Use multi-selection when closing or unloading tabs with middle-click" to mark several tabs
+with a middle-button drag, in the pinned list too when it shows branches. The drag does what a middle
+click does on the tab it starts on, with Ctrl or Shift held too. A drag that unloads takes every tab
+it goes over. It closes them only when all of them are unloaded already. A drag that closes leaves
+out the tabs that a middle click does not close. A middle click on a selected tab acts on the whole
+selection.
+
 "Sort tabs into groups" in a panel's menu, and "Sort into groups" in a tab's menu, put loose tabs
 under the tabs that hold their site. A loose tab is a top-level tab of the panel that is in no
 separator or container. Each tab in a group is a home for the sites of its branch. A loose tab goes

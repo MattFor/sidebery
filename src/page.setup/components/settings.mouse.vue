@@ -311,7 +311,6 @@ section(ref="el")
         v-model:value="Settings.state.multipleMiddleClose"
         dbg="multipleMiddleClose"
         :default="DEFAULT_SETTINGS.multipleMiddleClose"
-        :inactive="Settings.state.tabMiddleClick !== 'close'"
         :note="translate('settings.multiple_middle_close_note')"
         @update:value="Settings.saveDebounced(150)")
     SelectField(

@@ -5749,7 +5749,7 @@ url:github\\.com\\/.+\\/\\d+; title:(?<v>#\\d+); bg:#fff; fg:#000
     ja: 'タブが固定されている場合',
   },
   'settings.multiple_middle_close': {
-    en: 'Use multi-selection when closing tabs with middle-click',
+    en: 'Use multi-selection when closing or unloading tabs with middle-click',
     de: 'Mehrfachauswahl beim Schließen von Tabs per Mittelklick verwenden',
     fr: 'Utiliser la sélection multiple pour fermer plusieurs onglets avec le clic milieu',
     hu: 'A többes kijelölés figyelembe vétele a lapok középső gombos bezárásakor',
@@ -5760,7 +5760,7 @@ url:github\\.com\\/.+\\/\\d+; title:(?<v>#\\d+); bg:#fff; fg:#000
     ja: '中クリックでタブを閉じるときにマルチ選択を使用する',
   },
   'settings.multiple_middle_close_note': {
-    en: 'Selected tabs will be closed on releasing the button',
+    en: 'Selected tabs will be closed or unloaded on releasing the button. A selection to unload closes only when all its tabs are unloaded already.',
     de: 'Ausgewählte Tabs werden beim Loslassen der Taste geschlossen',
     fr: 'Les onglets sélectionnés seront fermés lors du relâchement du bouton',
     hu: 'A kijelölt lapok a gomb felengedésekor be lesznek zárva',
