@@ -373,9 +373,7 @@ function middleClick(action: Tabs.MiddleAction, ids: ID[]): void {
   if (action === 'close') {
     if (shouldBeConvertedToGroup()) convertToGroup()
     else Tabs.removeTabs(ids)
-  } else if (action === 'discard_or_close' || (action === 'discard' && ids.length > 1)) {
-    Tabs.discardOrCloseTabs(ids)
-  } else if (action === 'discard') Tabs.discardTabs(ids, true)
+  } else if (action === 'discard_or_close' || action === 'discard') Tabs.discardOrCloseTabs(ids)
   else if (action === 'duplicate') Tabs.duplicateTabs([tab.id])
   else if (action === 'dup_child') Tabs.duplicateTabs([tab.id], true)
   else if (action === 'edit_title') Tabs.editTabTitle([tab.id])

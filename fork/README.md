@@ -78,6 +78,8 @@ folded, with their branches. A tab that is active, plays sound or was used withi
 loaded. Opening the group starts the delay again. Each browser keeps this choice for itself: Tab
 Mirror does not carry it.
 
+A middle click that unloads closes a tab that is unloaded already, one tab or a selection.
+
 A middle click on a tab in a container of the pinned list does what it does on a pinned tab, by
 default unload it. This holds for a pinned tab with child tabs and for the child tabs too. Outside a
 container, a pinned tab with child tabs follows the general middle click, like a parent.
