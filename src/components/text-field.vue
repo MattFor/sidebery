@@ -114,6 +114,8 @@ const fnoteParts = computed(() => {
 })
 
 function onMouseDown(e: DOMEvent<MouseEvent>) {
+  // fork: text left selected, as a search leaves it, must not block the click
+  if (e.button === 0) getSelection()?.removeAllRanges()
   rangeIsSelected = getSelection()?.type === 'Range'
   if (e.detail > 1) e.preventDefault()
 }
