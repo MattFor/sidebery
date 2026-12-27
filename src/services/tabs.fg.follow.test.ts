@@ -504,6 +504,15 @@ describe('The tab list and the browser', () => {
     }
   })
 
+  test('a tab of a pinned branch moved into another branch does not cut it in two', async () => {
+    setup(8, 2, { 3: { parentId: 1 }, 5: { parentId: 4 }, 6: { parentId: 5 }, 7: { parentId: 5 } })
+    fx.move(3, 5)
+    await inStep()
+    expect(list()).toBe('1* 2* 4 5 6 3 7 8')
+    expect([5, 6, 3, 7, 8].map(id => Tabs.byId[id]?.parentId)).toStrictEqual([4, 5, 5, 5, D.NOID])
+    expect(treeFaults()).toStrictEqual([])
+  })
+
   test('a move made elsewhere keeps the selection', async () => {
     setup(8, 2)
     Selection.selectTab(5)

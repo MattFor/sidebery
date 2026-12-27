@@ -199,10 +199,11 @@ export async function sidebar(br, layout) {
       b[k] = async (...a) => {
         const quiet = k === 'update' && !('pinned' in a[1])
         if (!quiet) say('ask', k, ...a)
+        sb.__open = (sb.__open ?? 0) + 1
         if (arg) await new sb.Promise(r => sb.setTimeout(r, arg / 2))
         try { return await was(...a) }
         catch (e) { say('FAILED', k, ...a, String(e)); throw e }
-        finally { if (arg) await new sb.Promise(r => sb.setTimeout(r, arg / 2)); if (!quiet) say('done', k, a[0]) }
+        finally { if (arg) await new sb.Promise(r => sb.setTimeout(r, arg / 2)); sb.__open--; if (!quiet) say('done', k, a[0]) }
       }
     }
     b.onMoved.addListener((id, i) => say('moved', id, i.fromIndex + '>' + i.toIndex))
@@ -215,12 +216,15 @@ export async function sidebar(br, layout) {
   const look = fs.readFileSync(path.join(here, 'look.js'), 'utf8')
   const state = () => ev(look)
   const settle = async (ms = 3000) => {
+    const last = Date.now() + ms + 40000
     let s
-    for (const end = Date.now() + ms; ; ) {
+    for (let end = Date.now() + ms; ; ) {
       s = await state()
+      // on a busy machine the browser can owe its answer for seconds: the time counts from there
+      if (await ev(`return sb.__open > 0`)) end = Date.now() + ms
       // a slowed browser takes its time over many tabs
       const more = process.env.SLOW && s.errs.some(e => e.includes('still marked')) ? 40000 : 0
-      if (!s.errs.length || Date.now() > end + more) return s
+      if (!s.errs.length || Date.now() > Math.min(end + more, last)) return s
       await sleep(250)
     }
   }

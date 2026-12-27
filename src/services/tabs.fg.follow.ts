@@ -155,7 +155,14 @@ export function followBrowser(native: { id: ID; pinned: boolean }[]): void {
 /** A tab moved out of its parent's branch leaves it, or the tree takes in every tab between them */
 export function leaveTornBranch(tab: T.Tab): void {
   const parent = Tabs.byId[tab.parentId] as T.Tab | undefined
-  if (!parent || parent.pinned) return
+  if (!parent) return
+  if (parent.pinned) {
+    // in the middle of another branch it would cut that branch in two: it joins it
+    const next = Tabs.list[tab.index + 1] as T.Tab | undefined
+    const around = Tabs.byId[next?.parentId ?? NOID] as T.Tab | undefined
+    if (around && !around.pinned && around.index < tab.index) tab.parentId = around.id
+    return
+  }
   const before = Tabs.list[tab.index - 1] as T.Tab | undefined
   if (before === parent || (before && Tabs.findAncestor(before, a => a === parent))) return
   tab.parentId = NOID
