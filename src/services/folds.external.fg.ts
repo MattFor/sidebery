@@ -62,6 +62,7 @@ function tree() {
   return Tabs.list.map(t => ({
     id: t.id,
     parentId: t.parentId,
+    pinned: t.pinned,
     folded: t.folded,
     color: t.customColor ?? null,
     title: t.customTitle ?? null,

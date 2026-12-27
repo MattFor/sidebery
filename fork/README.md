@@ -169,7 +169,7 @@ pinned list; a separator line takes `--tabs-sep-line-opacity`.
 From another extension, with Sidebery's own id (`{3c078156-979c-498b-8990-85f7987dd929}`):
 
 ```js
-// every tab of the window in order: [{ id, parentId, folded, color, title, seps, sepEnds }]
+// every tab of the window in order: [{ id, parentId, pinned, folded, color, title, seps, sepEnds }]
 // (parentId -1 for none; color and title null when not set)
 // seps: the separators and containers that start on the tab, outermost first:
 //   [{ name, folded, box, color }], name '' for none, box true for a container, false for a

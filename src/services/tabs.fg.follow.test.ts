@@ -4,6 +4,7 @@ import type { Tab, TabsPanel } from 'src/types'
 import * as D from 'src/defaults'
 import * as Utils from 'src/utils'
 import * as DnD from 'src/services/drag-and-drop.fg'
+import * as Keybindings from 'src/services/keybindings.fg'
 import * as Selection from 'src/services/selection.fg'
 import * as Settings from 'src/services/settings'
 import * as Sidebar from 'src/services/sidebar.fg'
@@ -85,6 +86,17 @@ class FakeBrowser {
     if (!silent) this.on.Moved?.(id, { windowId: WIN, fromIndex, toIndex })
   }
 
+  open(tab: { id: ID; title: string; url: string }, index = this.tabs.length) {
+    this.tabs.splice(index, 0, { id: tab.id, pinned: false })
+    const state = { windowId: WIN, active: false, status: 'complete', discarded: false }
+    this.on.Created?.({ ...tab, ...state, index, pinned: false })
+  }
+
+  close(id: ID) {
+    this.tabs = this.tabs.filter(t => t.id !== id)
+    this.on.Removed?.(id, { windowId: WIN, isWindowClosing: false })
+  }
+
   pin(id: ID, pinned: boolean) {
     const tab = this.find(id)
     if (!tab || tab.pinned === pinned) return
@@ -147,6 +159,8 @@ describe('The tab list and the browser', () => {
   const list = () => Tabs.list.map(t => (t.pinned ? `${t.id}*` : `${t.id}`)).join(' ')
   const panel = () => (Sidebar.panelsById.p1 as any).reactive.visibleTabIds as ID[]
   const inPanel = (id: ID) => (Sidebar.panelsById[id] as TabsPanel).tabs.map(t => t.id)
+  const panelRows = () =>
+    inPanel('p1').filter(id => !Tabs.byId[Tabs.byId[id]?.parentId ?? D.NOID]?.pinned)
   const quiet = () => vi.advanceTimersByTimeAsync(3000)
   const inStep = async () => {
     await quiet()
@@ -485,5 +499,64 @@ describe('The tab list and the browser', () => {
     fx.move(8, 3)
     await inStep()
     expect(Selection.ids()).toStrictEqual([5])
+  })
+
+  test('a tab opened or closed elsewhere keeps the selection of the other tabs', async () => {
+    setup(8, 2)
+    Selection.selectTabs([5, 6])
+    fx.close(8)
+    await inStep()
+    expect(Selection.ids()).toStrictEqual([5, 6])
+    fx.open({ id: 9, title: 'New', url: 'https://a.example/9' })
+    await inStep()
+    expect(Selection.ids()).toStrictEqual([5, 6])
+    fx.close(5)
+    await inStep()
+    expect(Selection.ids()).toStrictEqual([6])
+  })
+
+  test('closed tabs of a pinned branch come back to their places', async () => {
+    setup(8, 2, { 3: { parentId: 1 }, 4: { parentId: 1 }, 5: { parentId: 1 }, 7: { parentId: 6 } })
+    for (const id of [3, 4]) {
+      Object.assign(Tabs.byId[id] ?? {}, { title: `t${id}`, url: `https://a.example/${id}` })
+    }
+    fx.close(3)
+    fx.close(4)
+    await inStep()
+    for (const [was, id] of [
+      [4, 14],
+      [3, 13],
+    ]) {
+      ;(browser.sessions as any).getTabValue = () => Promise.resolve({ id: was })
+      fx.open({ id, title: `t${was}`, url: `https://a.example/${was}` }, 2)
+      await inStep()
+    }
+    expect(list()).toBe('1* 2* 13 14 5 6 7 8')
+    expect(fx.calls).toStrictEqual([])
+    expect([13, 14, 5].map(id => Tabs.byId[id]?.parentId)).toStrictEqual([1, 1, 1])
+  })
+
+  test('a branch is pinned by its root', async () => {
+    setup(8, 2, { 5: { parentId: 4 }, 6: { parentId: 5 } })
+    Tabs.pinTabs([4, 5, 6, 8])
+    await inStep()
+    expect(list()).toBe('1* 2* 4* 8* 3 5 6 7')
+    expect([5, 6].map(id => Tabs.byId[id]?.parentId)).toStrictEqual([4, 5])
+  })
+
+  test('the move keys pass over the branches drawn in the pinned list', async () => {
+    setup(8, 2, { 3: { parentId: 1 }, 5: { parentId: 2 } })
+    const press = async (id: ID, dir: 1 | -1) => {
+      Tabs.setActiveId(id)
+      await Promise.all([Keybindings.TESTING.onKeyMoveTabs(dir), quiet()])
+      await inStep()
+    }
+    await press(4, 1)
+    expect(Tabs.byId[4]?.parentId).toBe(D.NOID)
+    expect(panelRows()).toStrictEqual([6, 4, 7, 8])
+    await press(4, -1)
+    expect(panelRows()).toStrictEqual([4, 6, 7, 8])
+    await press(4, -1)
+    expect(Tabs.byId[4]?.pinned).toBe(true)
   })
 })

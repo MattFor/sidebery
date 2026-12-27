@@ -1272,8 +1272,14 @@ async function onKeyMoveTabs(dir: 1 | -1) {
   let unpin = false
   let pin = false
   if (!Utils.isTabsPanel(panel)) return
+  // fork: the branches of pinned tabs are drawn in the pinned list: a tab moves past the rows
+  // that are drawn beside it
+  const inBar = Sidebar.pinnedBranchesInBar()
+  const pinOf = (t: T.Tab) => (inBar ? Tabs.findAncestor(t, p => p.pinned) : undefined)
+  const pinOfFirst = pinOf(firstTab)
+  const rows = panel.tabs.filter(t => pinOf(t) === pinOfFirst)
   if (dir < 0 && edgeTab.pinned && edgeTab.index === panel.startTabIndex) return
-  if (dir < 0 && !edgeTab.pinned && edgeTab.index === panel.startTabIndex) pin = true
+  if (dir < 0 && !edgeTab.pinned && !pinOfFirst && edgeTab === rows[0]) pin = true
   if (dir > 0 && edgeTab.pinned) {
     let list: T.Tab[] | undefined
     if (Settings.state.pinnedTabsPosition === 'panel') list = panel.pinnedTabs
@@ -1321,13 +1327,13 @@ async function onKeyMoveTabs(dir: 1 | -1) {
       if (lastPinned) targetIndex = lastPinned.index + 1
       else targetIndex = 0
     } else if (dir < 0) {
-      const prevTab = panel.tabs.findLast(t => t.index < firstTab.index && !t.invisible)
+      const prevTab = rows.findLast(t => t.index < firstTab.index && !t.invisible)
       if (!prevTab) return
       targetIndex = prevTab.index
       rootParentId = prevTab.parentId
       // Increase tree lvl (only change parentId)
       if (rootParentId !== firstTab.parentId && prevTab.lvl > firstTab.lvl) {
-        const rootParent = panel.tabs.findLast(t => {
+        const rootParent = rows.findLast(t => {
           return t.index < firstTab.index && !t.invisible && t.lvl === firstTab.lvl + 1
         })
         if (rootParent) rootParentId = rootParent.parentId
@@ -1335,7 +1341,7 @@ async function onKeyMoveTabs(dir: 1 | -1) {
       }
     } else {
       const fIndex = firstTab.index
-      const nextTab = panel.tabs.find(t => t.index > fIndex && !toMoveById[t.id] && !t.invisible)
+      const nextTab = rows.find(t => t.index > fIndex && !toMoveById[t.id] && !t.invisible)
 
       if (nextTab) {
         if (nextTab.isParent && nextTab.folded) {
@@ -1349,7 +1355,7 @@ async function onKeyMoveTabs(dir: 1 | -1) {
         else rootParentId = nextTab.parentId
         // Decrease tree lvl (only change parentId)
         if (rootParentId !== firstTab.parentId && nextTab.lvl < firstTab.lvl) {
-          const rootParent = panel.tabs.findLast(t => {
+          const rootParent = rows.findLast(t => {
             return (
               t.index < firstTab.index &&
               !toMoveById[t.id] &&
@@ -1363,7 +1369,7 @@ async function onKeyMoveTabs(dir: 1 | -1) {
       } else {
         // Decrease tree lvl (only change parentId)
         if (firstTab.lvl > 0) {
-          const rootParent = panel.tabs.findLast(t => {
+          const rootParent = rows.findLast(t => {
             return (
               t.index < firstTab.index &&
               !toMoveById[t.id] &&
@@ -1646,4 +1652,5 @@ export function resetListeners(): void {
  */
 export const TESTING = {
   onKeySelectTabsBranch,
+  onKeyMoveTabs,
 }

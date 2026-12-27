@@ -192,6 +192,7 @@ describe('The door for other extensions', () => {
     expect(tree.find(n => n.id === 3)).toStrictEqual({
       id: 3,
       parentId: -1,
+      pinned: false,
       folded: false,
       color: 'red',
       title: 'Docs',

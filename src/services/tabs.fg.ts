@@ -1247,6 +1247,11 @@ export function activateLastActiveTabOf(panelId: ID) {
  */
 export function pinTabs(tabIds: ID[]): void {
   Tabs.sortTabIds(tabIds)
+  // fork: a branch is pinned by its root, the rest stays under it, as in a drop
+  if (Sidebar.pinnedBranchesInBar() && !Settings.state.pinnedAutoGroup) {
+    const ids = new Set(tabIds)
+    tabIds = tabIds.filter(id => !ids.has(Tabs.byId[id]?.parentId ?? D.NOID))
+  }
   // fork: a container pinned whole keeps its frame in the pinned list
   Tabs.liftWhole(
     tabIds.map(id => Tabs.byId[id]).filter(t => !!t),

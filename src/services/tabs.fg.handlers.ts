@@ -290,8 +290,11 @@ async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
 
   // Logs.info('Tabs.onTabCreated:', nativeTab.id, nativeTab.index, nativeTab.url, nativeTab.title)
 
-  Menu.close()
-  Selection.resetSelection()
+  // fork: a tab that another extension opens in the background leaves the selection as it is
+  if (nativeTab.active) {
+    Menu.close()
+    Selection.resetSelection()
+  }
 
   let panel, index, reopenedTabInfo, reopenedTabPanel, createGroup, autoGroupTab
   let endsOf: ID | undefined
@@ -403,19 +406,16 @@ async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
     // Parent tab exists
     if (parentTab) {
       // Find the end index of branch
-      let branchEndIndex = parentTab.index
-      for (let i = parentTab.index + 1; i < Tabs.list.length; i++) {
-        const tabInBranch = Tabs.list[i]
-        if (tabInBranch.lvl <= parentTab.lvl) break
-        branchEndIndex = i
-      }
-      branchEndIndex++
+      // fork: the branch of a pinned tab stands anywhere in the panel, not right after it
+      const last = Tabs.getBranch(parentTab).pop() as Tab
+      const branchEndIndex = last.pinned ? panel.nextTabIndex : last.index + 1
+      const branchLvl = parentTab.pinned ? 0 : parentTab.lvl + 1
 
       // Old index is ok in branch
       if (
-        parentTab.index < tab.index &&
-        tab.index <= branchEndIndex &&
-        (!nextTab || (nextTab.panelId === panel.id && nextTab.lvl <= parentTab.lvl + 1))
+        Math.max(parentTab.index + 1, panel.startTabIndex) <= tab.index &&
+        tab.index <= (parentTab.pinned ? panel.nextTabIndex : branchEndIndex) &&
+        (!nextTab || (nextTab.panelId === panel.id && nextTab.lvl <= branchLvl))
       ) {
         index = tab.index
       }
@@ -1311,14 +1311,20 @@ function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boole
     if (rmIndex !== -1) Tabs.removingTabs.splice(rmIndex, 1)
   }
 
-  if (!Tabs.removingTabs.length) {
-    Menu.close()
-    Selection.resetSelection()
-  }
-
   // Try to get removed tab and its panel
   movedParentBranches.delete(tabId)
   const tab = Tabs.byId[tabId]
+
+  // fork: a tab closed elsewhere leaves the selection of other tabs as it is
+  if (removedExternally) {
+    if (tab?.sel) {
+      Menu.close()
+      Selection.deselectTab(tabId)
+    }
+  } else if (!Tabs.removingTabs.length) {
+    Menu.close()
+    Selection.resetSelection()
+  }
   if (!tab) {
     Logs.warn(`Tabs.onTabRemoved: Cannot find tab: ${tabId}`)
     return Tabs.reinitTabs()
