@@ -21,6 +21,7 @@ class FakeBrowser {
   on: Record<string, (...args: any[]) => unknown> = {}
   calls: string[] = []
   delay = 30
+  active: ID = D.NOID
 
   constructor() {
     const names = ['Created', 'Updated', 'Removed', 'Moved', 'Detached', 'Attached', 'Activated']
@@ -60,7 +61,14 @@ class FakeBrowser {
       moveInSuccession: () => Promise.resolve(),
       hide: () => Promise.resolve(),
       show: () => Promise.resolve(),
-      highlight: () => Promise.resolve(),
+      highlight: async ({ tabs }: { tabs: number[] }) => {
+        await this.wait()
+        const id = this.tabs[tabs[0]].id
+        if (id === this.active) return
+        this.calls.push(`activate ${id}`)
+        this.on.Activated?.({ tabId: id, previousTabId: this.active, windowId: WIN })
+        this.active = id
+      },
     })
     ;(browser as any).sessions = {
       setTabValue: () => Promise.resolve(),
@@ -70,7 +78,8 @@ class FakeBrowser {
 
   wait = () => Utils.sleep(this.delay)
   find = (id: ID) => this.tabs.find(t => t.id === id)
-  native = () => this.tabs.map((t, index) => ({ ...t, index, windowId: WIN }))
+  native = () =>
+    this.tabs.map((t, index) => ({ ...t, index, windowId: WIN, active: t.id === this.active }))
   order = () => this.tabs.map(t => (t.pinned ? `${t.id}*` : `${t.id}`)).join(' ')
 
   placeFor(id: ID, index: number): number {
@@ -147,6 +156,8 @@ describe('The tab list and the browser', () => {
       addMTab({ id, pinned: id <= pins, ...marks[id] })
       fx.tabs.push({ id, pinned: id <= pins })
     }
+    fx.active = 1
+    Tabs.setActiveId(1)
     refresh()
     Tabs.setReady(true)
     Tabs.setupTabsListeners()
@@ -513,6 +524,24 @@ describe('The tab list and the browser', () => {
     fx.close(5)
     await inStep()
     expect(Selection.ids()).toStrictEqual([6])
+  })
+
+  test('a drop activates no other tab and leaves folded containers folded', async () => {
+    Settings.state.nativeHighlight = true
+    Settings.state.tabsSepsAutoExpand = true
+    const box = { seps: [{ name: 'Box', box: true, folded: true }] }
+    setup(12, 7, { 4: box, 7: { sepEnd: 1 } })
+    fx.active = 11
+    fx.delay = 100
+    Tabs.setActiveId(11)
+    Object.assign(Tabs.byId[11] ?? {}, { active: true })
+    Selection.selectTabs([10, 11])
+    await quiet()
+    await Promise.all([drag([10, 11], { index: 3, pin: true })(), quiet()])
+    await inStep()
+    expect(list()).toBe('1* 2* 3* 10* 11* 4* 5* 6* 7* 8 9 12')
+    expect(fx.calls.filter(c => c.startsWith('activate'))).toStrictEqual([])
+    expect(Tabs.byId[4]?.seps?.[0].folded).toBe(true)
   })
 
   test('closed tabs of a pinned branch come back to their places', async () => {

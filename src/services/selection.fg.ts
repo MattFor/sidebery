@@ -673,22 +673,18 @@ let updateHighlightedTabsTimeout: number | undefined
 function updateHighlightedTabs(delay = 250): void {
   clearTimeout(updateHighlightedTabsTimeout)
   updateHighlightedTabsTimeout = setTimeout(() => {
-    const conf: browser.tabs.HighlightInfo = {
-      windowId: Windows.id,
-      populate: false,
-      tabs: [],
-    }
-    const activeTab = Tabs.byId[Tabs.activeId]
-    if (activeTab) conf.tabs.push(activeTab.index)
-
-    for (const tabId of selected) {
-      const tab = Tabs.byId[tabId]
-      if (!tab) continue
-      if (tab.hidden) continue
-      conf.tabs.push(tab.index)
-    }
-
-    browser.tabs.highlight(conf).catch(() => {
+    // fork: the browser takes places, not ids, and makes the first one active: in the middle of a
+    // move the sidebar's own places belong to other tabs there
+    Utils.GLOBAL_QUEUE.add(async () => {
+      const native = await browser.tabs.query({ windowId: Windows.id })
+      native.sort((a, b) => Number(b.active) - Number(a.active))
+      const lit = native.filter(t => t.active || (selected.has(t.id) && !t.hidden))
+      await browser.tabs.highlight({
+        windowId: Windows.id,
+        populate: false,
+        tabs: lit.map(t => t.index),
+      })
+    }).catch(() => {
       // If tab already removed...
     })
   }, delay)

@@ -83,6 +83,8 @@ while (Date.now() < end) {
   // saved data that lags behind matters only after a restart: counted, not fatal
   for (const e of s.errs.filter(e => / saved /.test(e))) if (!soft.has(e)) soft.set(e, `step ${n}: ${made[0]}`)
   s.errs = s.errs.filter(e => !/ saved /.test(e))
+  // only a click, a middle click or a close may activate another tab, and that opens its groups
+  if (!/^(click|middle|close|fold)/.test(made[0]) && s.active !== before.active) s.errs.push(`active: ${label(before.active)} before, ${label(s.active)} now`)
   if (s.errs.length) {
     console.log(`BAD seed ${seedArg} step ${n}: ${made[0]}`)
     console.log(s.errs.slice(0, 5).map(e => '   ' + e.slice(0, 300)).join('\n'))

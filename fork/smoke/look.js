@@ -15,6 +15,8 @@ if (natural !== own) {
   const at = nat.findIndex((t, i) => row(t) !== (list[i] ? row(list[i]) : ''))
   errs.push('order: from place ' + at + ' the browser has ' + nat.slice(at, at + 6).map(row).join(' ') + ' and the sidebar ' + list.slice(at, at + 6).map(row).join(' '))
 }
+const active = nat.find(t => t.active)
+if (active && !byId[active.id]?.active) errs.push(name(active) + ': active in the browser, not in the sidebar')
 const firstPlain = list.findIndex(t => !t.pinned)
 if (firstPlain !== -1 && list.slice(firstPlain).some(t => t.pinned)) errs.push('order: ' + name(list[firstPlain]) + ' is not pinned and stands before pinned tabs')
 
@@ -114,6 +116,7 @@ return {
   bar,
   rows,
   sel: list.filter(t => t.sel).map(t => t.id),
+  active: active?.id,
   groups,
   native: natural,
   tabs: Object.fromEntries(list.map(t => [t.id, { name: name(t), pinned: t.pinned, parent: t.parentId, folded: t.folded, active: t.active, discarded: !!t.discarded, color: t.customColor }])),
