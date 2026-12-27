@@ -133,6 +133,7 @@ async function main(): Promise<void> {
   else await Tabs.loadInShadowMode()
   setupExternalFolds()
   setInterval(Tabs.unloadFoldedSeps, 30_000)
+  setInterval(Tabs.unloadFoldedBranches, 30_000)
 
   const actPanel = Sidebar.panelsById[Sidebar.activePanelId]
   const initBookmarks = !Settings.state.loadBookmarksOnDemand || Utils.isBookmarksPanel(actPanel)

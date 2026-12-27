@@ -1676,30 +1676,47 @@ export function recalcBranchLen(id: ID): void {
   tab.reactive.branchLen = branchLen
 }
 
+/** fork: when a branch was folded. One that is folded from the start counts from the first look */
+const foldedSince = new WeakMap<T.Tab, number>()
+
+function discardFoldedDelay(): number {
+  const unit = Settings.state.discardFoldedDelayUnit === 'min' ? 60_000 : 1000
+  return Settings.state.discardFoldedDelay * unit
+}
+
 export function autoDiscardFolded(rootTab: T.Tab) {
   if (!Settings.state.discardFolded) return
 
-  if (Settings.state.discardFoldedDelay === 0) {
-    const childIds = Tabs.getBranch(rootTab, false).map(t => t.id)
-    if (!childIds.length) return
+  foldedSince.set(rootTab, Date.now())
+  clearTimeout(rootTab.autoUnloadFoldedTimeout)
+  rootTab.autoUnloadFoldedTimeout = setTimeout(unloadFoldedBranches, discardFoldedDelay())
+}
 
-    browser.tabs.discard(childIds)
-  } else {
-    let delayMS = Settings.state.discardFoldedDelay
-    if (Settings.state.discardFoldedDelayUnit === 'sec') delayMS *= 1000
-    if (Settings.state.discardFoldedDelayUnit === 'min') delayMS *= 60000
-
-    clearTimeout(rootTab.autoUnloadFoldedTimeout)
-    rootTab.autoUnloadFoldedTimeout = setTimeout(() => {
-      const parentTab = Tabs.byId[rootTab.id]
-      if (parentTab?.isParent && parentTab.folded) {
-        const childIds = Tabs.getBranch(rootTab, false).map(t => t.id)
-        if (!childIds.length) return
-
-        browser.tabs.discard(childIds)
-      }
-    }, delayMS)
+/**
+ * fork: unloads the tabs of the branches that were folded for the delay, each once it was unused
+ * for as long. Also runs on a timer: a branch can be folded from the start, and a tab in use when
+ * the delay ends is unloaded later.
+ */
+export function unloadFoldedBranches(): void {
+  if (!Settings.state.discardFolded) return
+  const now = Date.now()
+  const before = now - discardFoldedDelay()
+  const ids = new Set<ID>()
+  for (const rootTab of Tabs.list) {
+    if (!rootTab.isParent || !rootTab.folded) continue
+    const since = foldedSince.get(rootTab) ?? now
+    foldedSince.set(rootTab, since)
+    if (since > before) continue
+    for (const t of Tabs.getBranch(rootTab, false)) {
+      if (t.active || t.discarded || t.audible) continue
+      if ((t.lastActivity ?? t.lastAccessed) > before) continue
+      ids.add(t.id)
+    }
   }
+  if (!ids.size) return
+  browser.tabs.discard([...ids]).catch(err => {
+    Logs.err('Tabs.unloadFoldedBranches: Cannot discard:', err)
+  })
 }
 
 /**
@@ -1722,9 +1739,14 @@ export function foldTabsBranch(rootTabId: ID): void {
   rootTab.reactive.folded = true
 
   let len = 0
+  let hidesActive = false
   const hiddenPanels = new Set<ID>()
   forEachDescendant(rootTab, t => {
-    if (t.active) browser.tabs.update(rootTabId, { active: true })
+    if (t.active) {
+      hidesActive = true
+      // fork: a fold loads no page: with an unloaded parent the page in front stays
+      if (!rootTab.discarded) browser.tabs.update(rootTabId, { active: true })
+    }
     if (!t.invisible) {
       t.invisible = true
       toHide.push(t.id)
@@ -1763,7 +1785,7 @@ export function foldTabsBranch(rootTabId: ID): void {
   }
 
   // Update succession
-  if (rootTab.active) Tabs.updateSuccessionDebounced(0)
+  if (rootTab.active || hidesActive) Tabs.updateSuccessionDebounced(0)
 
   saveTabData(rootTabId)
   cacheTabsData()

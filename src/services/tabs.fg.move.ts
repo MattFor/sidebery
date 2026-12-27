@@ -407,7 +407,8 @@ export async function moveInWindow(
   Tabs.colorJoined(groupsNote)
 
   // Activate folded parent tab
-  if (isActive && dstParent && dstParent.folded) {
+  // fork: not one that is unloaded, it would load
+  if (isActive && dstParent && dstParent.folded && !dstParent.discarded) {
     browser.tabs.update(dstParent.id, { active: true }).catch(err => {
       Logs.err('Tabs.move: Cannot activate tab:', err)
     })

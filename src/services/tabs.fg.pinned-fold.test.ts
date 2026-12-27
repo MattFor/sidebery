@@ -400,6 +400,57 @@ describe('Pinned tabs tree folding', () => {
     expect(panel.reactive.visibleTabIds).toStrictEqual([2, 3])
   })
 
+  test('a fold that hides the tab in front loads no unloaded parent', () => {
+    setupPanel('p1')
+    const parent = addMTab({ id: 1, discarded: true })
+    addMTab({ id: 2, parentId: 1, active: true })
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+
+    Tabs.foldTabsBranch(1)
+    expect(parent.folded).toBe(true)
+    expect(tabsUpdateMock).not.toHaveBeenCalledWith(1, { active: true })
+
+    Tabs.expTabsBranch(1)
+    parent.discarded = false
+    Tabs.foldTabsBranch(1)
+    expect(tabsUpdateMock).toHaveBeenCalledWith(1, { active: true })
+  })
+
+  test('folded tabs unload after the delay, in use or playing ones later', () => {
+    vi.useFakeTimers()
+    const discard = vi.fn((_: ID[]) => Promise.resolve())
+    ;(browser.tabs as any).discard = discard
+    Object.assign(Settings.state, { discardFolded: true, discardFoldedDelay: 30 })
+    Settings.state.discardFoldedDelayUnit = 'min'
+    setupPanel('p1')
+    const old = Date.now() - 1000
+    addMTab({ id: 1, lastAccessed: old })
+    addMTab({ id: 2, parentId: 1, lastAccessed: old })
+    const loud = addMTab({ id: 3, parentId: 1, lastAccessed: old, audible: true })
+    const used = addMTab({ id: 4, parentId: 1, lastAccessed: old })
+    // folded from the start: its delay begins at the first look
+    addMTab({ id: 5, lastAccessed: old, folded: true })
+    addMTab({ id: 6, parentId: 5, lastAccessed: old })
+    Sidebar.recalcTabsPanels()
+    Tabs.updateTabsTree()
+    const tick = setInterval(Tabs.unloadFoldedBranches, 30_000)
+    const unloaded = () => discard.mock.calls.flatMap(c => c[0])
+
+    Tabs.foldTabsBranch(1)
+    vi.advanceTimersByTime(20 * 60_000)
+    used.lastActivity = Date.now()
+    vi.advanceTimersByTime(9 * 60_000)
+    expect(unloaded()).toStrictEqual([])
+    vi.advanceTimersByTime(2 * 60_000)
+    expect(new Set(unloaded())).toStrictEqual(new Set([2, 6]))
+    loud.audible = false
+    vi.advanceTimersByTime(20 * 60_000)
+    expect(new Set(unloaded())).toStrictEqual(new Set([2, 3, 4, 6]))
+    clearInterval(tick)
+    vi.useRealTimers()
+  })
+
   test('pinTabs preserves children under the pinned tab', () => {
     setupPanel('p1')
     const t1 = addMTab({ id: 1 })

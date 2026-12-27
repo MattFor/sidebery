@@ -21,7 +21,8 @@ A tab that lands inside a branch joins it, and the branches beside it keep their
 (`updateTabsTree` in `src/services/tabs.fg.ts`).
 
 Pinned tabs can also act as foldable tree parents when tabs tree is enabled and pinned auto-grouping
-is off. Tabs opened from a pinned tab attach under it and persist their fold state. Fold or expand a
+is off. A fold never loads a page: when the parent is unloaded, the tab in front stays in front.
+Tabs opened from a pinned tab attach under it and persist their fold state. Fold or expand a
 pinned branch with its toggle, the collapse menu item, shortcuts, or the fold door. Drag a tab onto
 the middle of a pinned tab to put it under that tab; a drop on its edge still pins the tab beside it.
 When pinned tabs show as a list with titles, a pinned tab's branch is drawn under it there, indented.
@@ -130,6 +131,9 @@ behaviour described above.
   of a container and the line of a separator.
 - Tabs, Separators and containers, "Minutes until a folded separator or container unloads its
   tabs". The default is 10. It counts only for groups with "Unload tabs while folded" on.
+- Tabs, Tree, "Unload folded tabs" (an option of stock Sidebery, off by default). Here it also
+  reaches branches that were folded before a restart. It leaves alone a tab that plays sound or was
+  used within the delay, and unloads it later.
 - Mouse, Tabs, "Use the pinned tab action in containers of the pinned list". Off, a pinned tab with
   child tabs, and its child tabs, follow the general middle click there as everywhere.
 - Drag and Drop, "Part of a tab, at its top and its bottom, where a drop goes between tabs (%)".
