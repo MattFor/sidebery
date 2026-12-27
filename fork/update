@@ -79,7 +79,19 @@ done
 version=${latest#v}.$n
 npm ci --no-audit --no-fund
 npm run lint.types
+npm test
 build "$version"
+# the unit tests stand in for the browser; this runs the package in a real one
+if command -v "${BROWSER_BIN:-waterfox}" >/dev/null; then
+    fork/smoke/run addon || {
+        echo "The sidebar and the browser came apart: nothing published. Repeat a seed with" >&2
+        echo "TRACE=40 node fork/smoke/fuzz.mjs addon SEED" >&2
+        exit 1
+    }
+else
+    echo "No browser here for fork/smoke/run: run this on a machine with Waterfox." >&2
+    exit 1
+fi
 
 link=https://github.com/$repo/releases/download/fork-$version/sidebery-$version.xpi
 jq -n --arg id "$id" --arg v "$version" --arg l "$link" \

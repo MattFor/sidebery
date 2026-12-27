@@ -59,6 +59,11 @@ export function resetTabsListeners(): void {
   listenersAreSet = false
 }
 
+/** fork: tab events are held back, or a new tab still waits for its place */
+export function changesPending(): boolean {
+  return _ignoreMoveEvents || !!maybeRestoredTabsDataQuerying || newTabMoveInProgress
+}
+
 interface MovedParentBranch {
   time: number
   childIds: ID[]
@@ -271,6 +276,7 @@ async function tryToRestoreTabsStateFromSessionData(
 
 async function onTabCreated(nativeTab: NativeTab, attached?: boolean) {
   if (nativeTab.windowId !== Windows.id) return
+  Tabs.checkSync()
   if (!Tabs.ready || Tabs.sorting) {
     Tabs.deferredEventHandling.push(() => onTabCreated(nativeTab))
     return
@@ -779,6 +785,7 @@ function handleNewTabMove(newTab?: Tab) {
 
     // There is still tabs data querying, canceling moving...
     if (maybeRestoredTabsDataQuerying) {
+      newTabMoveInProgress = false
       if (waitingNewTabMove.length) {
         waitingNewTabMove.forEach(cb => cb())
         waitingNewTabMove = []
@@ -790,21 +797,15 @@ function handleNewTabMove(newTab?: Tab) {
     if (!tab) {
       Tabs.sortNativeTabs().finally(() => (newTabMoveInProgress = false))
     } else {
-      tab.moving = true
-      Utils.GLOBAL_QUEUE.add(browser.tabs.move, tab.id, { index: tab.index })
-        .catch(err => {
-          Logs.err('Tabs.handleNewTabMove: Cannot move the tab to the correct position:', err)
-        })
-        .finally(() => {
-          newTabMoveInProgress = false
-          newTabToMove = undefined
-          tab.moving = undefined
+      Tabs.moveNativeToOwnPlace(tab).finally(() => {
+        newTabMoveInProgress = false
+        newTabToMove = undefined
 
-          if (waitingNewTabMove.length) {
-            waitingNewTabMove.forEach(cb => cb())
-            waitingNewTabMove = []
-          }
-        })
+        if (waitingNewTabMove.length) {
+          waitingNewTabMove.forEach(cb => cb())
+          waitingNewTabMove = []
+        }
+      })
     }
   }, NEW_TAB_MOVE_DELAY)
 }
@@ -813,6 +814,7 @@ function cancelDeferredMovingOfNewTabs() {
   clearTimeout(handleNewTabMoveTimeout)
   handleNewTabMoveTimeout = undefined
   newTabToMove = undefined
+  newTabMoveInProgress = false
 
   if (waitingNewTabMove.length) {
     waitingNewTabMove.forEach(cb => cb())
@@ -833,6 +835,7 @@ async function waitForNewTabMove() {
  */
 function onTabUpdated(tabId: ID, change: browser.tabs.ChangeInfo, nativeTab: NativeTab): void {
   if (nativeTab.windowId !== Windows.id) return
+  if (change.pinned !== undefined) Tabs.checkSync()
   if (!Tabs.ready || waitForOtherReopenedTabsBuffer || Tabs.sorting) {
     Tabs.deferredEventHandling.push(() => onTabUpdated(tabId, change, nativeTab))
     return
@@ -1119,15 +1122,7 @@ function onTabUpdated(tabId: ID, change: browser.tabs.ChangeInfo, nativeTab: Nat
         if (relGroupTab) {
           Tabs.replaceRelGroupWithPinnedTab(relGroupTab, tab)
         } else if (dstIndex !== oldIndex) {
-          tab.moving = true
-          browser.tabs
-            .move(tabId, { index: dstIndex })
-            .catch(err => {
-              Logs.err('Tabs.onTabUpdated: Cannot move unpinned tab:', err)
-            })
-            .finally(() => {
-              tab.moving = undefined
-            })
+          Tabs.moveNativeToOwnPlace(tab)
         } else {
           Tabs.saveTabData(tab.id)
         }
@@ -1291,13 +1286,17 @@ function rememberChildTabs(childId: ID, parentId: ID): void {
  */
 function onTabRemoved(tabId: ID, info: browser.tabs.RemoveInfo, detached?: boolean): void {
   if (info.windowId !== Windows.id) return
+  Tabs.checkSync()
   if (!Tabs.ready || waitForOtherReopenedTabsBuffer || Tabs.sorting) {
     Tabs.deferredEventHandling.push(() => onTabRemoved(tabId, info, detached))
     return
   }
   if (info.isWindowClosing) return
   if (Tabs.ignoreTabsEvents) return
-  if (maybeRestoredTabsDataQuerying) return
+  if (maybeRestoredTabsDataQuerying) {
+    if (Tabs.byId[tabId]) missedInRestoreCheck = true
+    return
+  }
   if (Tabs.tabsReinitializing) return Tabs.reinitTabs()
   // Reset the new tab for deferred moving to sort all tabs
   if (handleNewTabMoveTimeout !== undefined) newTabToMove = undefined
@@ -1643,6 +1642,7 @@ let _ignoreMoveEvents = false
  */
 function onTabMoved(id: ID, info: browser.tabs.MoveInfo): void {
   if (info.windowId !== Windows.id) return
+  Tabs.checkSync()
   if (_ignoreMoveEvents) return
   if (!Tabs.ready) {
     Tabs.deferredEventHandling.push(() => onTabMoved(id, info))
@@ -1663,14 +1663,6 @@ function onTabMoved(id: ID, info: browser.tabs.MoveInfo): void {
     const msg = `Tab cannot be moved: #${id} ${info.fromIndex} > ${info.toIndex} (not found by id)`
     Logs.warn(msg)
     return
-  }
-
-  Tabs.movingTabs.splice(Tabs.movingTabs.indexOf(id), 1)
-  const mvLen = Tabs.movingTabs.length
-
-  if (!mvLen) {
-    Menu.close()
-    Selection.resetSelection()
   }
 
   // Logs.info('Tabs.onTabMove', id, info.fromIndex, info.toIndex)
@@ -1738,8 +1730,9 @@ function onTabMoved(id: ID, info: browser.tabs.MoveInfo): void {
     }
     Tabs.list.splice(info.fromIndex, 1)
   } else {
-    Logs.err(`Tabs.onTabMoved: #${id} ${info.fromIndex} > ${info.toIndex}: Not found by index`)
-    return Tabs.reinitTabs()
+    // fork: an earlier move was missed; checkSync lays the list out as the browser has it
+    Logs.warn(`Tabs.onTabMoved: #${id} ${info.fromIndex} > ${info.toIndex}: Not found by index`)
+    return
   }
 
   movedTab.moveTime = Date.now()
@@ -1751,6 +1744,7 @@ function onTabMoved(id: ID, info: browser.tabs.MoveInfo): void {
   const minIndex = Math.min(info.fromIndex, info.toIndex)
   const maxIndex = Math.max(info.fromIndex, info.toIndex)
   Tabs.updateTabsIndexes(minIndex, maxIndex + 1)
+  if (Settings.state.tabsTree) Tabs.leaveTornBranch(movedTab)
 
   // Remove badge urgency from old ancestors / panel
   if (tab.badgeUrgent) Tabs.propagateBadgeUrgency(tab, false)
@@ -1786,7 +1780,7 @@ function onTabMoved(id: ID, info: browser.tabs.MoveInfo): void {
   // Calc tree levels and colorize branch
   if (Settings.state.tabsTree) {
     const toTabFolded = toTab.folded
-    if (!mvLen) Tabs.updateTabsTree()
+    Tabs.updateTabsTree()
 
     if ((toTabFolded !== toTab.folded || detachedFoldedBranch) && Settings.state.hideFoldedTabs) {
       nativeTabsVisibilityUpdateNeeded = true
@@ -1816,11 +1810,11 @@ function onTabMoved(id: ID, info: browser.tabs.MoveInfo): void {
     if (Settings.state.hideInact) nativeTabsVisibilityUpdateNeeded = true
   }
 
-  if (!mvLen) Tabs.cacheTabsData()
+  Tabs.cacheTabsData()
   Tabs.saveTabData(movedTab.id)
 
   // Update succession
-  if (!mvLen) Tabs.updateSuccessionDebounced(0)
+  Tabs.updateSuccessionDebounced(0)
 
   if (nativeTabsVisibilityUpdateNeeded) Tabs.updateNativeTabsVisibility()
 
@@ -1841,6 +1835,7 @@ export function ignoreMoveEvents(state: boolean, reason: string) {
  */
 function onTabDetached(id: ID, info: browser.tabs.DetachInfo): void {
   if (info.oldWindowId !== Windows.id) return
+  Tabs.checkSync()
   if (!Tabs.ready || Tabs.sorting) {
     Tabs.deferredEventHandling.push(() => onTabDetached(id, info))
     return
@@ -1870,6 +1865,7 @@ function onTabDetached(id: ID, info: browser.tabs.DetachInfo): void {
 const deferredActivationHandling = { id: D.NOID, cb: null as (() => void) | null }
 async function onTabAttached(id: ID, info: browser.tabs.AttachInfo): Promise<void> {
   if (info.newWindowId !== Windows.id) return
+  Tabs.checkSync()
   if (!Tabs.ready || Tabs.sorting) {
     Tabs.deferredEventHandling.push(() => onTabAttached(id, info))
     return

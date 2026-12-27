@@ -7,7 +7,9 @@ import * as Settings from 'src/services/settings'
 import * as Windows from 'src/services/windows.fg'
 import * as Containers from 'src/services/containers'
 import * as Bookmarks from 'src/services/bookmarks.fg'
+import * as Menu from 'src/services/menu.fg'
 import * as Search from 'src/services/search.fg'
+import * as Selection from 'src/services/selection.fg'
 import * as IPC from 'src/services/ipc'
 import * as IPPC from 'src/services/ippc.addon'
 import * as Popups from 'src/services/popups.fg'
@@ -15,8 +17,6 @@ import * as Logs from 'src/services/logs'
 import * as Utils from 'src/utils'
 import * as Links from 'src/services/links'
 
-export let movingTabs: ID[] = []
-export const setMovingTabs = (ids: ID[]) => (movingTabs = ids)
 export let moveRules: T.TabToPanelMoveRule[] = []
 
 export async function move(
@@ -88,17 +88,71 @@ export async function move(
     return moveTabsToWin(tabIds, dst)
   }
 
+  // fork: here, not at the browser's answer: by then another selection or menu can be open
+  Menu.close()
+  Selection.resetSelection()
+
   // Moving tabs inside current window
-  // ---
+  return inTurn(dst, () => moveInWindow(tabsInfo, dst))
+}
+
+/**
+ * fork: changes of the tab order take turns, or the browser's answer to one reads as part of
+ * another. Runs at once when nothing is under way. One that waited goes before the tab that stood
+ * at its place when it was asked for.
+ */
+export function inTurn(dst: T.DstPlaceInfo, change: () => Promise<void>): Promise<void> {
+  const at = dst.index ?? -1
+  const before = Tabs.list[at] as T.Tab | undefined
+  return Utils.GLOBAL_QUEUE.add(async () => {
+    if (at >= 0) {
+      const now = before ? Tabs.list.indexOf(before) : Tabs.list.length
+      if (now !== -1) dst.index = now
+    }
+    await change()
+  })
+}
+
+/** fork: puts a tab in the browser where the sidebar has it */
+export function moveNativeToOwnPlace(tab: T.Tab): Promise<void> {
+  return Utils.GLOBAL_QUEUE.add(async () => {
+    if (Tabs.byId[tab.id] !== tab) return
+    tab.moving = true
+    await browser.tabs.move(tab.id, { index: tab.index }).catch(err => {
+      Logs.err('Tabs.moveNativeToOwnPlace: Cannot move the tab:', err)
+    })
+    tab.moving = undefined
+  })
+}
+
+/** Moves tabs inside this window. Call it through inTurn. */
+export async function moveInWindow(
+  tabsInfo: DeepReadonly<T.ItemInfo[]>,
+  dst: T.DstPlaceInfo
+): Promise<void> {
+  // fork: the panel can be gone when the turn comes
+  const dstPanel = Sidebar.panelsById[dst.panelId ?? NOID]
+  if (dst.panelId && !Utils.isTabsPanel(dstPanel)) {
+    return Logs.warn('Tabs.moveInWindow: wrong type of target panel')
+  }
 
   // Normalize dst info
   if (dst.parentId === undefined) dst.parentId = NOID
   if (dst.index === undefined) dst.index = 0
   if (dst.index === -1) {
-    const panel = Sidebar.panelsById[dst.panelId ?? NOID]
-    if (!Utils.isTabsPanel(panel)) return Logs.warn('Tabs.move: No panel')
-    dst.index = panel.nextTabIndex
+    if (!Utils.isTabsPanel(dstPanel)) return Logs.warn('Tabs.move: No panel')
+    dst.index = dstPanel.nextTabIndex
   }
+  // fork: pinned tabs come first and the tabs of a panel stand together: a place outside of that
+  // goes to the border
+  const pinsEnd = Tabs.list.filter(t => t.pinned).length
+  let from = 0
+  let to = pinsEnd
+  if (!dst.pinned) {
+    from = Utils.isTabsPanel(dstPanel) ? dstPanel.startTabIndex : pinsEnd
+    to = Utils.isTabsPanel(dstPanel) ? dstPanel.nextTabIndex : Tabs.list.length
+  }
+  dst.index = Math.min(Math.max(dst.index, from), to)
 
   // Gather tabs by type (pinned/normal), get initial info
   const dstTab = Tabs.list[dst.index] as T.Tab | undefined
@@ -119,7 +173,6 @@ export async function move(
     tabs.push(tab)
   }
 
-  if (dstTab?.pinned && !dst.pinned) return
   if (!tabs.length) return
 
   // fork: a drop notes the groups itself, before its own marks change
@@ -258,6 +311,8 @@ export async function move(
 
     // Get dstIndex if target tab included in moving tabs list
     if (dstTab && dstTab.id === tab.id) dstIndexIncluded = index
+    // fork: a tab cut before that place moves it up
+    else if (index < dstIndexIncluded) dstIndexIncluded--
 
     // Remove badge urgency from old ancestors / panel
     if (tab.badgeUrgent) {
@@ -374,7 +429,6 @@ export async function move(
   Tabs.cacheTabsData()
 
   // Mark moving tabs
-  Tabs.movingTabs.push(...ids)
   tabs.forEach(t => (t.moving = true))
 
   // Update native tabs
@@ -403,7 +457,8 @@ export async function move(
   const samePosition = srcIndex === tabs[0].index
   const canSkipMove = oneAfterAnother && samePosition
   if (!canSkipMove) {
-    const nativeDstIndex = dst.index <= tabs[0].index ? dst.index : dst.index - 1
+    // the first tab leaves a gap when it comes from before that place; the rest line up after it
+    const nativeDstIndex = srcIndex < dst.index ? dst.index - 1 : dst.index
     await browser.tabs.move(ids, { windowId: Windows.id, index: nativeDstIndex }).catch(err => {
       Logs.err('Tabs.move: Cannot move native tabs', err)
     })
@@ -411,7 +466,7 @@ export async function move(
 
   // Reset moving tabs marks
   tabs.forEach(t => (t.moving = undefined))
-  movingTabs = []
+  Tabs.checkSync()
 
   // Update visibility
   if (Settings.state.hideFoldedTabs || (Settings.state.hideInact && panelIsChanged)) {
@@ -520,7 +575,9 @@ export async function moveToThisWin(
     // Pin / Unpin
     if (!!tab.pinned !== !!dst.pinned) {
       if (!dst.pinned) tab.unpinning = true
-      await browser.tabs.update(tab.id, { pinned: !!dst.pinned })
+      await browser.tabs.update(tab.id, { pinned: !!dst.pinned }).catch(err => {
+        Logs.err('Tabs.moveToThisWin: Cannot pin or unpin tab:', err)
+      })
       tab.reactive.pinned = tab.pinned = !!dst.pinned
       if (tab.unpinning) tab.unpinning = false
     }
@@ -592,6 +649,8 @@ export async function moveToThisWin(
   // Move native tabs
   await browser.tabs.move(tabIds, { windowId: Windows.id, index }).catch(err => {
     Logs.err('Tabs.moveToThisWin: Cannot move tab:', err)
+    Tabs.setAttachingTabs([])
+    Tabs.checkSync()
   })
 
   // Close window with temp last tab
@@ -888,7 +947,7 @@ function moveTabToPanel(tab: T.Tab, panelId: ID) {
   const index = moveToPanelStart ? panel.startTabIndex : panel.nextTabIndex
   const src: T.SrcPlaceInfo = { windowId: Windows.id, pinned: tab.pinned }
   const dst: T.DstPlaceInfo = { panelId, index }
-  Utils.GLOBAL_QUEUE.add(Tabs.move, [tab], src, dst)
+  Tabs.move([tab], src, dst)
 
   if (tab.active && Settings.state.tabsPanelSwitchActMoveAuto) {
     Sidebar.switchToPanel(panelId, true, true)
@@ -913,7 +972,7 @@ export function moveTabToPanelViaOmnibox(tabId: ID, panelId: ID) {
 
   const src: T.SrcPlaceInfo = { windowId, pinned: tab.pinned }
   const dst: T.DstPlaceInfo = { windowId, panelId, index }
-  Utils.GLOBAL_QUEUE.add(Tabs.move, [tab], src, dst)
+  Tabs.move([tab], src, dst)
 
   if (tab.active) Sidebar.switchToPanel(panelId, true, true)
 }
@@ -961,7 +1020,7 @@ export async function moveTabToGroupViaOmnibox(tabInfo: T.ItemInfo, srcWinId: ID
 
   const src: T.SrcPlaceInfo = { windowId: srcWinId }
   const dst: T.DstPlaceInfo = { windowId, panelId, parentId: groupTabId, index, pinned: false }
-  await Utils.GLOBAL_QUEUE.add(Tabs.move, [tabInfo], src, dst)
+  await Tabs.move([tabInfo], src, dst)
 
   Tabs.scrollToTab(tabInfo.id)
 }

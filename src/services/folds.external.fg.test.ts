@@ -163,17 +163,17 @@ describe('The door for other extensions', () => {
     ])
   })
 
-  test('arrange refuses while the sidebar stays out of step with the browser', async () => {
+  test('arrange brings a sidebar that stays out of step back to the browser first', async () => {
     const { door } = setup()
     const native = [1, 4, 2, 3, 5].map((id, index) => ({ id, index, pinned: id === 1 }))
     ;(browser.tabs as any).query = vi.fn(() => Promise.resolve(native))
     const tabs = [{ id: 3, parentId: 2 }]
-    await expect(door({ type: 'sidebery-arrange', windowId: 10, tabs }, {})).resolves.toBe(false)
+    await expect(door({ type: 'sidebery-arrange', windowId: 10, tabs }, {})).resolves.toBe(true)
     expect(Tabs.list.map(t => [t.id, t.parentId])).toStrictEqual([
       [1, -1],
-      [2, -1],
-      [3, -1],
       [4, -1],
+      [2, -1],
+      [3, 2],
       [5, -1],
     ])
     expect(moved).toStrictEqual([])

@@ -379,6 +379,7 @@ function onKeySortTabs(type: SortBy, dir = 0, tree?: boolean, panel?: boolean) {
   if (!ids.length) return
 
   sortTabs(type, ids, dir, tree)
+  Selection.resetSelection()
 }
 
 function onKeyScrollToTopBottom(dir: 1 | -1) {
@@ -1592,6 +1593,7 @@ function onKeyPinTabs() {
 
   if (firstTab.pinned) Tabs.unpinTabs(ids)
   else Tabs.pinTabs(ids)
+  Selection.resetSelection()
 }
 
 function onKeyHidePanel() {

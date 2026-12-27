@@ -13,6 +13,13 @@ browser restart. It also rebuilds its tab list when tabs were moved or pinned wh
 tabs for a session restore (`src/services/tabs.fg.handlers.ts`). Sidebery drops those events, and
 its list then shows another order than the browser.
 
+The sidebar keeps its own tab list and changes it before the browser answers. In this fork the
+changes of the tab order take turns, and a failed one does not block the next (`AsyncQueue` in
+`src/utils.ts`, `inTurn` in `src/services/tabs.fg.move.ts`). When the tabs are quiet for 0.4 s, the
+list is compared with the browser and follows it where they differ (`src/services/tabs.fg.follow.ts`).
+A tab that lands inside a branch joins it, and the branches beside it keep their shape
+(`updateTabsTree` in `src/services/tabs.fg.ts`).
+
 Pinned tabs can also act as foldable tree parents when tabs tree is enabled and pinned auto-grouping
 is off. Tabs opened from a pinned tab attach under it and persist their fold state. Fold or expand a
 pinned branch with its toggle, the collapse menu item, shortcuts, or the fold door. Drag a tab onto
@@ -232,9 +239,26 @@ update by itself. When Sidebery has a new release:
 fork/update
 ```
 
-That lists the commits of the release and asks. Answer `y` to merge it: the script checks that it
-builds, tags and pushes. CI publishes the package, and every browser running the fork installs it at
-its next update check. Without a terminal, the script stops before the merge.
+That lists the commits of the release and asks. Answer `y` to merge it: the script runs the tests,
+builds, runs the package in a browser, tags and pushes. CI publishes the package, and every browser
+running the fork installs it at its next update check. Without a terminal, the script stops before
+the merge.
+
+### Testing
+
+`npm test` runs the unit tests. `src/services/tabs.fg.follow.test.ts` holds a simulated browser that
+answers late and sends events, with random changes from both sides.
+
+`fork/smoke/run ADDON` starts four throwaway headless browsers with a full sidebar and makes random
+gestures in them: drags, folds, selections, new tabs, and changes by another extension. After each
+step it compares the sidebar's list, the browser, the saved data and the rows on screen. It takes
+about a minute and needs Waterfox, or the browser named in `BROWSER_BIN`. To repeat a failure:
+
+```sh
+TRACE=40 node fork/smoke/fuzz.mjs addon SEED
+```
+
+`fork/update` publishes nothing when one of these fails.
 
 ### Going back to stock Sidebery
 

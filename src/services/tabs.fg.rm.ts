@@ -535,6 +535,7 @@ export function checkRemovedTabs(delay = 750): void {
         })
         .catch(() => {
           // Tab already removed
+          Utils.rmFromArray(Tabs.removingTabs, tabId)
         })
 
       checking.push(checkingTab)

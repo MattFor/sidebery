@@ -37,6 +37,7 @@ export * from 'src/services/tabs.fg.sorting'
 export * from 'src/services/tabs.fg.badge'
 export * from 'src/services/tabs.fg.sections'
 export * from 'src/services/tabs.fg.separators'
+export * from 'src/services/tabs.fg.follow'
 import * as Door from 'src/services/folds.external.fg'
 
 export interface TabsReactiveState {
@@ -262,6 +263,7 @@ export async function load(src?: LoadSrc): Promise<void> {
   Tabs.settleAllKinds()
 
   ready = true
+  Tabs.checkSync()
 
   // Call deferred event handlers
   if (Tabs.deferredEventHandling.length) {
@@ -296,7 +298,6 @@ export function unload(): void {
   tabsReinitializing = false
   removedTabs = []
   newTabPropsByIndex.clear()
-  Tabs.setMovingTabs([])
   attachingTabs = []
   detachingTabIds.clear()
   normTabsMoving = false
@@ -883,14 +884,21 @@ export function reinitTabs(delay = 500): void {
 }
 
 export async function sortNativeTabs() {
-  const ids = Tabs.list.map(t => {
-    t.moving = true
-    return t.id
+  // fork: the order of the moment its turn comes, or it would undo what changed while it waited
+  await Utils.GLOBAL_QUEUE.add(async () => {
+    const tabs = [...Tabs.list]
+    tabs.forEach(t => (t.moving = true))
+    await browser.tabs
+      .move(
+        tabs.map(t => t.id),
+        { index: 0 }
+      )
+      .catch(err => {
+        Logs.err('Tabs.sortNativeTabs: Cannot sort the tabs:', err)
+      })
+    tabs.forEach(t => (t.moving = undefined))
   })
-  await Utils.GLOBAL_QUEUE.add(browser.tabs.move, ids, { index: 0 }).catch(err => {
-    Logs.err('Tabs.sortNativeTabs: Cannot sort the tabs:', err)
-  })
-  Tabs.list.forEach(t => (t.moving = undefined))
+  Tabs.checkSync()
 }
 
 export const sortNativeTabsDebounced = Utils.debounce(sortNativeTabs)
@@ -2003,116 +2011,77 @@ export function updateTabsTree(startIndex = 0, endIndex = -1): void {
   if (!Settings.state.tabsTree) return
   if (!Tabs.list || !Tabs.list.length) return
   if (startIndex < 0) startIndex = 0
-  if (endIndex === -1) endIndex = Tabs.list.length
+  if (endIndex === -1 || endIndex > Tabs.list.length) endIndex = Tabs.list.length
   const maxLvl =
     typeof Settings.state.tabsTreeLimit === 'number' ? Settings.state.tabsTreeLimit : 123
 
-  // Reset parent-flags of the last tab
-  if (Tabs.list[endIndex - 1]) {
-    const tab = Tabs.list[endIndex - 1]
-    if (tab && !tab.pinned) {
-      tab.reactive.isParent = tab.isParent = false
-      tab.reactive.folded = tab.folded = false
+  // fork: parents and levels first, then the marks that follow from them
+  const inBranchOf = (tab: T.Tab | undefined, root: T.Tab): boolean => {
+    while (tab && tab !== root) {
+      const parent = Tabs.byId[tab.parentId] as T.Tab | undefined
+      tab = parent && parent.index < tab.index ? parent : undefined
     }
+    return !!tab
+  }
+  const setParent = (tab: T.Tab, parent: T.Tab | undefined): void => {
+    while (parent && !parent.pinned && parent.lvl >= maxLvl) parent = Tabs.byId[parent.parentId]
+    tab.parentId = parent?.id ?? D.NOID
+    tab.reactive.lvl = tab.lvl = parent && !parent.pinned ? parent.lvl + 1 : 0
+    tab.invisible = !!parent && (parent.folded || (!parent.pinned && parent.invisible))
   }
 
-  let foldedBranchLenCount = 0
-  let foldedBranchLvl = -1
-  let foldedBranchRoot: T.Tab | undefined
-
-  for (let prevTab, tab, i = startIndex; i < endIndex; i++) {
-    tab = Tabs.list[i]
+  for (let i = startIndex; i < endIndex; i++) {
+    const tab = Tabs.list[i]
     if (!tab) return Logs.err('Tabs.updateTabsTree: Cannot get tab')
 
     if (tab.pinned) {
-      tab.parentId = -1
+      tab.parentId = D.NOID
       tab.reactive.lvl = tab.lvl = 0
       tab.invisible = false
       continue
     }
-    prevTab = Tabs.list[i - 1]
 
-    let parent = Tabs.byId[tab.parentId]
-    if (parent && parent.index >= tab.index) {
-      parent = undefined
-    }
+    let parent = Tabs.byId[tab.parentId] as T.Tab | undefined
+    if (parent && parent.index >= tab.index) parent = undefined
+    if (parent?.pinned && !isSamePinnedScope(parent, tab)) parent = undefined
+    if (parent && !parent.pinned && parent.panelId !== tab.panelId) parent = undefined
 
-    // Parent is defined
-    if (parent && parent.pinned && isSamePinnedScope(parent, tab)) {
-      parent.reactive.isParent = parent.isParent = true
-      tab.reactive.lvl = tab.lvl = 0
-      tab.invisible = parent.folded
-    } else if (parent && !parent.pinned && parent.panelId === tab.panelId) {
-      const targetLvl = parent.lvl === maxLvl ? parent.lvl : parent.lvl + 1
-      let blockedByPinnedChild = false
+    // The tabs between a tab and its parent go into the parent's branch, each with its own
+    if (parent && !parent.pinned && !inBranchOf(Tabs.list[i - 1], parent)) {
+      const from = parent.index
+      const strangers = Tabs.list.slice(from + 1, i).filter(t => {
+        const p = Tabs.byId[t.parentId]
+        return !t.pinned && (!p || p.pinned || p.index < from)
+      })
       // Never steal children of a pinned parent when closing a gap under an unpinned parent
-      if (prevTab && prevTab.id !== tab.parentId && prevTab.lvl < targetLvl) {
-        for (let j = tab.index; j--;) {
-          const backTab = Tabs.list[j]
-          if (backTab.pinned || backTab.id === parent.id || backTab.panelId !== tab.panelId) break
-          if (backTab.parentId !== D.NOID && Tabs.byId[backTab.parentId]?.pinned) {
-            blockedByPinnedChild = true
-            break
-          }
+      if (strangers.some(t => Tabs.byId[t.parentId]?.pinned)) parent = undefined
+      else {
+        for (const t of strangers) t.parentId = parent.id
+        for (const t of Tabs.list.slice(from + 1, i)) {
+          if (!t.pinned) setParent(t, Tabs.byId[t.parentId])
         }
       }
-      if (blockedByPinnedChild) {
-        tab.parentId = -1
-        tab.reactive.lvl = tab.lvl = 0
-        tab.invisible = false
-      } else {
-        if (parent.lvl === maxLvl) {
-          parent.reactive.isParent = parent.isParent = false
-          parent.reactive.folded = parent.folded = false
-          tab.parentId = parent.parentId
-          tab.reactive.lvl = tab.lvl = parent.lvl
-          tab.invisible = parent.invisible
-        } else {
-          parent.reactive.isParent = parent.isParent = true
-          tab.reactive.lvl = tab.lvl = parent.lvl + 1
-          tab.invisible = parent.folded || parent.invisible
-        }
-
-        // if prev tab is not parent and with smaller lvl
-        // go back and set lvl and parentId
-        if (prevTab && prevTab.id !== tab.parentId && prevTab.lvl < tab.lvl) {
-          for (let j = tab.index; j--;) {
-            const backTab = Tabs.list[j]
-            if (backTab.pinned) break
-            if (backTab.id === parent.id) break
-            if (backTab.panelId !== tab.panelId) break
-            if (parent.lvl === maxLvl) {
-              backTab.parentId = parent.parentId
-              backTab.reactive.isParent = backTab.isParent = false
-              backTab.reactive.folded = backTab.folded = false
-            } else {
-              backTab.parentId = parent.id
-            }
-            backTab.reactive.lvl = backTab.lvl = tab.lvl
-            backTab.invisible = tab.invisible
-          }
-        }
-      }
-    } else {
-      tab.parentId = -1
-      tab.reactive.lvl = tab.lvl = 0
-      tab.invisible = false
     }
+    setParent(tab, parent)
+  }
 
-    // Reset parent-flags of prev tab if current tab have same lvl
-    if (prevTab && !prevTab.pinned && prevTab.lvl >= tab.lvl) {
-      prevTab.reactive.isParent = prevTab.isParent = false
-      prevTab.reactive.folded = prevTab.folded = false
-    }
+  const parentIds = new Set(Tabs.list.map(t => t.parentId))
+  let foldedRoot: T.Tab | undefined
+  let foldedLen = 0
+  for (const tab of Tabs.list) {
+    if (tab.pinned) continue
+
+    tab.reactive.isParent = tab.isParent = parentIds.has(tab.id)
+    if (!tab.isParent) tab.reactive.folded = tab.folded = false
 
     // Update openerTabId
-    if (tab.parentId === -1 && tab.openerTabId !== undefined) {
+    if (tab.parentId === D.NOID && tab.openerTabId !== undefined) {
       browser.tabs.update(tab.id, { openerTabId: tab.id }).catch(err => {
         Logs.err('Tabs.updateTabsTree: Cannot reset openerTabId:', err)
       })
       tab.openerTabId = undefined
     }
-    if (tab.parentId !== -1 && tab.openerTabId !== tab.parentId) {
+    if (tab.parentId !== D.NOID && tab.openerTabId !== tab.parentId) {
       browser.tabs.update(tab.id, { openerTabId: tab.parentId }).catch(err => {
         Logs.err('Tabs.updateTabsTree: Cannot set openerTabId:', err)
       })
@@ -2120,26 +2089,14 @@ export function updateTabsTree(startIndex = 0, endIndex = -1): void {
     }
 
     // Calc folded visible branch length
-    if (foldedBranchLvl > -1) {
-      if (tab.lvl <= foldedBranchLvl && foldedBranchRoot) {
-        foldedBranchRoot.reactive.branchLen = foldedBranchLenCount
-        foldedBranchLvl = -1
-        foldedBranchLenCount = 0
-        foldedBranchRoot = undefined
-      } else {
-        foldedBranchLenCount++
-      }
-    }
-    if (tab.folded && !tab.invisible && foldedBranchLvl === -1) {
-      foldedBranchLvl = tab.lvl
-      foldedBranchRoot = tab
+    if (foldedRoot && tab.lvl > foldedRoot.lvl) foldedLen++
+    else {
+      if (foldedRoot) foldedRoot.reactive.branchLen = foldedLen
+      foldedRoot = tab.folded && !tab.invisible ? tab : undefined
+      foldedLen = 0
     }
   }
-
-  // Calc last folded branch length
-  if (foldedBranchLvl > -1 && foldedBranchRoot) {
-    foldedBranchRoot.reactive.branchLen = foldedBranchLenCount
-  }
+  if (foldedRoot) foldedRoot.reactive.branchLen = foldedLen
 
   // Reconcile parent/folded state and branch length for pinned tabs
   if (Tabs.list[0]?.pinned) {
@@ -2174,6 +2131,15 @@ export function updateTabsTree(startIndex = 0, endIndex = -1): void {
         pinTab.reactive.folded = true
         pinTab.reactive.branchLen = count
       }
+    }
+  }
+
+  // fork: the next start loads the tree from the saved data
+  if (!Tabs.ready) return
+  for (const tab of Tabs.list) {
+    const saved = tab.sessionData
+    if (saved && (saved.parentId !== tab.parentId || saved.folded !== tab.folded)) {
+      Tabs.saveTabData(tab.id)
     }
   }
 }

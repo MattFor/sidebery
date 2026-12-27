@@ -1,0 +1,16 @@
+#!/bin/sh
+# fork/smoke/run ADDON [SECONDS]: four random runs in throwaway headless browsers, one with a slow browser.
+# Prints a line for each and fails when the sidebar and the browser ever stay apart.
+cd "$(dirname "$0")" && addon=$(cd "$OLDPWD" && realpath "$1") || exit 1
+secs=${2:-35}
+# profiles go to the disk: /tmp can be small
+TMPDIR=$(mktemp -d -p "${XDG_CACHE_HOME:-$HOME/.cache}" sidebery-smoke-XXXXXX) || exit 1
+export TMPDIR
+out=$TMPDIR/out
+trap 'rm -rf "${TMPDIR:?}"' EXIT
+seed=$(date +%s)
+export TRACE=20
+one() { timeout $((secs + 90)) node fuzz.mjs "$addon" "$1" "$secs" $2 >>"$out" 2>&1 || echo "FAILED seed $1" >>"$out"; }
+one "$seed" & one $((seed + 1)) dmu & one $((seed + 2)) nroq & SLOW=700 one $((seed + 3)) dun & wait
+cat "$out"
+! grep -q '^FAILED' "$out" && [ "$(grep -c '^ok ' "$out")" = 4 ]

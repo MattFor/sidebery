@@ -130,6 +130,7 @@ async function arrange(raw: unknown): Promise<boolean> {
   // its next move event as corrupt
   for (let i = 0; !(await settled()); i++) {
     if (i === 20) return false
+    if (i === 0) Tabs.checkSync()
     await Utils.sleep(50)
   }
   if (raw.length > Tabs.list.length) return false

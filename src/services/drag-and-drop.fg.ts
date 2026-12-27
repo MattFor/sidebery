@@ -1543,6 +1543,19 @@ export async function onDrop(e: DragEvent): Promise<void> {
     applyLvlOffset(DnD.reactive.pointerLvl, dst)
   }
 
+  const copyMode = DnD.dropMode === 'copy'
+  const inThisWindow = srcWinId === Windows.id
+  const srcNavIndex = DnD.srcIndex
+  const reopenNeeded = isContainerChanged()
+
+  // fork: before the first wait. Another selection or drag can start while the browser still
+  // answers this drop, and a reset at the end took its target away.
+  resetDragInfo()
+  resetDragPointer()
+  DnD.resetOther()
+  DnD.reset()
+  Selection.resetSelection()
+
   // Check if it's a native bookmark
   if (srcT === E.DragType.Native) {
     fromBookmarks = await extractBookmarksFromNativeEvent(e, dndItems)
@@ -1555,11 +1568,6 @@ export async function onDrop(e: DragEvent): Promise<void> {
 
   // Stop if dst parent is included in dragged items
   if ((dst.parentId !== -1 && dndItems.some(i => i.id === dst.parentId)) || innerSep || innerEnd) {
-    resetDragInfo()
-    resetDragPointer()
-    DnD.resetOther()
-    DnD.reset()
-    Selection.resetSelection()
     return
   }
 
@@ -1631,21 +1639,26 @@ export async function onDrop(e: DragEvent): Promise<void> {
 
   // Tabs to tabs
   if ((fromTabs && toTabs) || (fromTabs && toTabsPanel) || (fromTabsPanel && toTabs)) {
-    const reopenNeeded = isContainerChanged()
-
     const pinsTree = dst.pinned && Sidebar.pinnedBranchesInBar() && !Settings.state.pinnedAutoGroup
-    const moves = DnD.dropMode !== 'copy' && !reopenNeeded && srcWinId === Windows.id
-    // fork: the head of the separator row the drop aimed at, before any head changes its tab
-    const sepHead = Tabs.byId[sepDstId]?.seps?.[sepAt]
-    const groupsNote = moves ? Tabs.noteGroups(draggedTabs(dndItems)) : undefined
-    const sepKept = moves ? moveSeps(dndItems, dst, sepDstId, sepAt, endDstId) : []
-    if (moves) dst.sepsDone = true
-    if (DnD.dropMode === 'copy') await Tabs.open(dndItems, dst)
+    const moved = pinsTree ? withoutPinnedBranch(dndItems) : dndItems
+    if (copyMode) await Tabs.open(dndItems, dst)
     else if (reopenNeeded) await Tabs.reopen(dndItems, dst)
-    else await Tabs.move(pinsTree ? withoutPinnedBranch(dndItems) : dndItems, src, dst)
-    if (moves) takeSeps(dndItems, sepDstId, sepHead, endDstId, sepKept)
-    // a tab dropped into a group it was not in takes its color
-    Tabs.colorJoined(groupsNote)
+    else if (!inThisWindow) await Tabs.move(moved, src, dst)
+    else {
+      // fork: marks and tabs change in one go: a drop that comes meanwhile waits for its turn
+      await Tabs.inTurn(dst, async () => {
+        // the head of the separator row the drop aimed at, before any head changes its tab
+        const sepHead = Tabs.byId[sepDstId]?.seps?.[sepAt]
+        const groupsNote = Tabs.noteGroups(draggedTabs(dndItems))
+        const sepKept = moveSeps(dndItems, dst, sepDstId, sepAt, endDstId)
+        dst.sepsDone = true
+        const answered = Tabs.moveInWindow(moved, dst)
+        takeSeps(dndItems, sepDstId, sepHead, endDstId, sepKept)
+        // a tab dropped into a group it was not in takes its color
+        Tabs.colorJoined(groupsNote)
+        await answered
+      })
+    }
   }
 
   // Tabs to bookmarks
@@ -1655,18 +1668,11 @@ export async function onDrop(e: DragEvent): Promise<void> {
     (fromTabsPanel && toBookmarks)
   ) {
     const panel = Sidebar.panelsById[dst.panelId ?? D.NOID]
-    const copyMode = DnD.dropMode === 'copy'
     const toRemove = Settings.state.dndMoveTabs && dndItems.map(t => t.id)
 
     if (setTabsPanelFolder && Utils.isTabsPanel(panel)) {
       const result = await setFolderForTabsPanel(panel, dst)
-      if (!result) {
-        resetDragPointer()
-        DnD.resetOther()
-        DnD.reset()
-        Selection.resetSelection()
-        return
-      }
+      if (!result) return
     }
 
     // Recheck dst index if bookmarks was unloaded
@@ -1693,7 +1699,6 @@ export async function onDrop(e: DragEvent): Promise<void> {
     (fromBookmarksPanel && toTabs)
   ) {
     const ids = dndItems.map(i => i.id)
-    const copyMode = DnD.dropMode === 'copy'
     let ok = true
 
     const panel = Sidebar.panelsById[dst.panelId ?? D.NOID]
@@ -1731,7 +1736,7 @@ export async function onDrop(e: DragEvent): Promise<void> {
     }
 
     if (Utils.isBookmarksPanel(dstPanel) && dstPanel.viewMode === 'tree') {
-      if (DnD.dropMode === 'copy') Bookmarks.createFrom(dndItems, dst)
+      if (copyMode) Bookmarks.createFrom(dndItems, dst)
       else {
         const ids = dndItems.map(i => i.id)
         Bookmarks.move(ids, dst)
@@ -1749,7 +1754,7 @@ export async function onDrop(e: DragEvent): Promise<void> {
     (fromTabsPanel || fromBookmarksPanel || fromNav) &&
     (toTabsPanel || toBookmarksPanel || toNav)
   ) {
-    Sidebar.moveNavItem(DnD.srcIndex, dst.index ?? 0)
+    Sidebar.moveNavItem(srcNavIndex, dst.index ?? 0)
   }
 
   // Native to tabs
@@ -1761,12 +1766,6 @@ export async function onDrop(e: DragEvent): Promise<void> {
   if (srcT === E.DragType.Native && (toBookmarks || toBookmarksPanel)) {
     Bookmarks.createFromDragEvent(e, dst)
   }
-
-  resetDragInfo()
-  resetDragPointer()
-  DnD.resetOther()
-  DnD.reset()
-  Selection.resetSelection()
 
   if (tabsPanelsSaveNeeded) Sidebar.saveSidebar()
 }

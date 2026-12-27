@@ -1220,8 +1220,10 @@ async function updateSidebar(newConfig?: T.SidebarConfig): Promise<void> {
           }
         }
       }
-      await Promise.all(moving)
+      // fork: one refused move must not leave every tab event ignored
+      await Promise.allSettled(moving)
       Tabs.setIgnoreTabsEventsState(false)
+      Tabs.checkSync()
     }
 
     recalcTabsPanels()

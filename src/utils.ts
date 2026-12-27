@@ -1376,13 +1376,18 @@ export class AsyncQueue {
 
     this._waitingQueue = true
 
-    const result = await fn(...args)
+    // fork: a task that fails must not keep the rest waiting for good
+    try {
+      /* eslint @typescript-eslint/no-unsafe-return: off */
+      return await fn(...args)
+    } finally {
+      if (this._queue.length) this._processQueue()
+      else this._waitingQueue = false
+    }
+  }
 
-    if (this._queue.length) this._processQueue()
-    else this._waitingQueue = false
-
-    /* eslint @typescript-eslint/no-unsafe-return: off */
-    return result
+  public get busy(): boolean {
+    return this._waitingQueue
   }
 
   private async _processQueue() {
